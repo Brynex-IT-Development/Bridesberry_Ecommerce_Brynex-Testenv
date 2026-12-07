@@ -1,9 +1,15 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
-import VendorForm from "@/components/admin/vendors/VendorForm";
+
+const VendorForm = dynamic(() => import("@/components/admin/vendors/VendorForm"), {
+  loading: () => (
+    <div className="py-12 text-center text-xs text-neutral-400">Loading vendor form...</div>
+  ),
+});
 
 export default function EditVendorPage() {
   const params = useParams();

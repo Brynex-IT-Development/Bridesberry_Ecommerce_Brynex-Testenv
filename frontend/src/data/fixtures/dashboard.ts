@@ -1,38 +1,3 @@
-import { AdminStat } from "@/types/admin";
-
-export const dashboardStats: AdminStat[] = [
-  {
-    id: "revenue",
-    title: "TODAY'S REVENUE",
-    value: "₹ 2,34,500",
-    subNote: "₹ 30.4L this month",
-  },
-  {
-    id: "orders",
-    title: "TODAY'S ORDERS",
-    value: "47",
-    subNote: "+18 vs yesterday",
-  },
-  {
-    id: "customers",
-    title: "NEW CUSTOMERS",
-    value: "24",
-    subNote: "48 returning",
-  },
-  {
-    id: "conversion",
-    title: "CONVERSION RATE",
-    value: "40.4%",
-    subNote: "of site visitors",
-  },
-  {
-    id: "sold",
-    title: "PRODUCTS SOLD",
-    value: "40",
-    subNote: "units today",
-  },
-];
-
 // Monthly data curve points representing high-fidelity layout
 export const monthlySalesData = [
   { month: "Jan", revenue: 50, profit: 38 },

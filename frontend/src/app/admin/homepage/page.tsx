@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Upload, Trash2, Video, Image as ImageIcon, Loader2, MessageSquare, AlertCircle, Link2, ExternalLink, Plus, Check, X, RefreshCw, Unlink } from "lucide-react";
+import { Upload, Trash2, Video, Image as ImageIcon, Loader2, MessageSquare, AlertCircle, Link2, ExternalLink, Check, X, RefreshCw, Unlink } from "lucide-react";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
 import { getSystemSettings, saveSystemSetting, syncInstagramFeed, disconnectInstagramFeed, SyncedInstagramReel } from "@/services/system-settings.service";
 import { uploadFile } from "@/services/media.service";
@@ -672,26 +672,6 @@ export default function AdminHomepageConfigPage() {
       setUploadDestinationLink("");
       setShowAddReelPanel(false);
       alert("Video reel uploaded and added successfully!");
-    } catch (err) {
-      console.error("Reel upload failed:", err);
-      alert("Failed to upload video reel.");
-    } finally {
-      setUploadingReel(false);
-    }
-  };
-
-  const handleQuickReelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadingReel(true);
-    try {
-      const url = await uploadFile(file, "categories");
-      const newItem: ReelItem = { url, linkUrl: instagramProfileUrl || "" };
-      const updatedReels = [...reels, newItem];
-      await saveSystemSetting("instagram_videos", JSON.stringify(updatedReels));
-      setReels(updatedReels);
-      alert("Reel video added successfully!");
     } catch (err) {
       console.error("Reel upload failed:", err);
       alert("Failed to upload video reel.");

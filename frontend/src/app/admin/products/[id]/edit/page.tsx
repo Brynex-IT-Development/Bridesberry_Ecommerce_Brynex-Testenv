@@ -1,11 +1,19 @@
 "use client";
 
 import React, { use } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
-import NewProductForm from "@/components/admin/products/NewProductForm";
 import { getAdminProductBySku } from "@/services/products.service";
 import { AdminProductFormData } from "@/types/admin";
+
+const NewProductForm = dynamic(() => import("@/components/admin/products/NewProductForm"), {
+  loading: () => (
+    <div className="p-8 text-center text-xs font-semibold text-neutral-500 font-questrial">
+      Loading product editor...
+    </div>
+  ),
+});
 
 interface PageProps {
   params: Promise<{ id: string }>;

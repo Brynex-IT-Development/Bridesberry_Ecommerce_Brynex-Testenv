@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import AdminBreadcrumb from "./AdminBreadcrumb";
 import { apiFetch } from "@/services/api";
-import { AlertTriangle, ShoppingBag, Bell, X, ExternalLink } from "lucide-react";
+import { AlertTriangle, ShoppingBag, Bell, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useAdminLayout } from "@/context/AdminLayoutContext";

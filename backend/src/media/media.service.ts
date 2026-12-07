@@ -7,6 +7,29 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
+const ALLOWED_UPLOAD_FOLDERS = [
+  'products/images',
+  'products/videos',
+  'categories',
+  'banners',
+  'vendors/documents',
+  'users',
+] as const;
+
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'application/pdf',
+] as const;
+
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
+
 @Injectable()
 export class MediaService {
   private readonly logger = new Logger(MediaService.name);
@@ -54,6 +77,19 @@ export class MediaService {
     buffer: Buffer,
     contentType: string,
   ): Promise<{ fileUrl: string; key: string }> {
+    if (!ALLOWED_UPLOAD_FOLDERS.includes(folder as (typeof ALLOWED_UPLOAD_FOLDERS)[number])) {
+      throw new BadRequestException(`Upload folder "${folder}" is not allowed.`);
+    }
+    if (!ALLOWED_MIME_TYPES.includes(contentType as (typeof ALLOWED_MIME_TYPES)[number])) {
+      throw new BadRequestException(`File type ${contentType} is not allowed.`);
+    }
+    if (!buffer || buffer.length === 0) {
+      throw new BadRequestException('Uploaded file is empty.');
+    }
+    if (buffer.length > MAX_UPLOAD_BYTES) {
+      throw new BadRequestException('File size exceeds the 50 MB maximum limit.');
+    }
+
     const sanitizedFilename = filename
       .replace(/\s+/g, '-')
       .replace(/[^a-zA-Z0-9.-]/g, '');
@@ -104,18 +140,7 @@ export class MediaService {
     const key = `${this.prefix}${folder}/${Date.now()}-${sanitizedFilename}`;
 
     // Validate MIME type
-    const allowedTypes = [
-      'image/jpeg',
-      'image/jpg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-      'video/mp4',
-      'video/quicktime',
-      'video/webm',
-      'application/pdf',
-    ];
-    if (!allowedTypes.includes(contentType)) {
+    if (!ALLOWED_MIME_TYPES.includes(contentType as (typeof ALLOWED_MIME_TYPES)[number])) {
       throw new BadRequestException(`File type ${contentType} is not allowed.`);
     }
 

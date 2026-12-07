@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { cache } from 'react';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getProductBySlug, getProducts } from '../../../services/products.service';
 import ProductDetailsClient from '../../../components/product/ProductDetailsClient';
+import { isVisibleCatalogProduct } from '@/lib/utils';
+
+const getCachedProductBySlug = cache(getProductBySlug);
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -13,7 +16,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.bridesberry.com
 // Generate SEO Metadata dynamically according to Brides Berry SEO Strategy
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
+  const product = await getCachedProductBySlug(slug);
 
   if (!product) {
     return {
@@ -56,7 +59,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
+  const product = await getCachedProductBySlug(slug);
 
   if (!product) {
     notFound();
@@ -65,7 +68,7 @@ export default async function ProductDetailPage({ params }: Props) {
   // Get related products (excluding current product and drafts)
   const allProducts = await getProducts();
   const relatedProducts = allProducts
-    .filter((p) => p.id !== product.id && p.id !== "SKU-005")
+    .filter((p) => p.id !== product.id && isVisibleCatalogProduct(p))
     .slice(0, 4);
 
   // Structured Data (JSON-LD Product & Breadcrumb)

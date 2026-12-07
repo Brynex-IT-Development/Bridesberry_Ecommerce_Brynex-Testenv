@@ -184,12 +184,6 @@ export default function RootLayout({
       className={`${questrial.variable} ${raleway.variable} ${instrumentSans.variable} ${abhayaLibre.variable} ${stackSansHeadline.variable} ${stackSansText.variable} ${windSong.variable} h-full scroll-smooth`}
     >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Abhaya+Libre:wght@400;500;600;700;800&family=Stack+Sans+Headline:wght@200..700&family=Stack+Sans+Text:wght@200..700&family=WindSong:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}

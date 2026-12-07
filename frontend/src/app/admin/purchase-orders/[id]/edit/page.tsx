@@ -1,9 +1,20 @@
 "use client";
 
 import React, { Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
-import PurchaseOrderForm from "@/components/admin/purchase-orders/PurchaseOrderForm";
+
+const PurchaseOrderForm = dynamic(
+  () => import("@/components/admin/purchase-orders/PurchaseOrderForm"),
+  {
+    loading: () => (
+      <div className="py-12 text-center text-xs text-neutral-400">
+        Loading purchase order parameters...
+      </div>
+    ),
+  },
+);
 
 export default function EditPurchaseOrderPage() {
   const params = useParams();

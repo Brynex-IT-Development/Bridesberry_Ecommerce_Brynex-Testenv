@@ -61,10 +61,17 @@ export class MediaController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: 50 * 1024 * 1024, // 50 MB max
+      },
+    }),
+  )
   @HttpCode(HttpStatus.OK)
   async uploadFile(
-    @UploadedFile() file: { originalname: string; buffer: Buffer; mimetype: string },
+    @UploadedFile()
+    file: { originalname: string; buffer: Buffer; mimetype: string; size?: number },
     @Body('folder') folder: string,
   ) {
     if (!file) {
@@ -78,10 +85,15 @@ export class MediaController {
     );
   }
 
-  // Fallback endpoint for local development mock uploads
+  // Fallback endpoint for local development mock uploads (Admin only, non-production)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Put('mock-upload')
   @HttpCode(HttpStatus.OK)
   mockUpload(@Query('key') key: string) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new BadRequestException('Mock upload endpoint is disabled in production.');
+    }
     return {
       message: `Local mock S3 upload completed successfully for key: ${key}`,
       success: true,

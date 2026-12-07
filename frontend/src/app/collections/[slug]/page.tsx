@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { COLLECTIONS_DATA } from '@/data/collections';
 import { MAIN_CATEGORIES } from '@/data/categories';
 import { getProducts } from '@/services/products.service';
+import { isVisibleCatalogProduct } from '@/lib/utils';
 import ProductGrid from '@/components/product/ProductGrid';
 
 interface CollectionPageProps {
@@ -61,7 +62,7 @@ export default async function CollectionPage({ params }: CollectionPageProps) {
   });
 
   // Filter out any dummy SKUs
-  products = products.filter((p) => p.id !== 'SKU-005');
+  products = products.filter(isVisibleCatalogProduct);
 
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.bridesberry.com';
   const pageUrl = `${baseUrl}/collections/${slug}`;

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserRole, Prisma } from '../generated/prisma/client.js';
+import { getOnlineCutoffDate } from '../common/utils/format.util';
 
 @Injectable()
 export class DashboardService {
@@ -22,7 +23,7 @@ export class DashboardService {
     endOfYear.setMonth(11, 31);
     endOfYear.setHours(23, 59, 59, 999);
 
-    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const fifteenMinsAgo = getOnlineCutoffDate();
     const now = new Date();
 
     // Run queries in parallel to drastically improve loading speed

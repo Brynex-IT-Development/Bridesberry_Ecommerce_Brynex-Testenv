@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Product } from '../../types/product';
-import { useCart } from '../../context/CartContext';
+import { useCart, buildCartItemId, resolveVariantForAttributes } from '../../context/CartContext';
 import ProductImageGallery from './ProductImageGallery';
 import ProductCard from './ProductCard';
 
@@ -19,20 +19,6 @@ export default function ProductDetailsClient({
 }: ProductDetailsClientProps) {
   const router = useRouter();
   const { cartItems, setCartItemQuantity } = useCart();
-
-  // Find existing quantity in cart for this product
-  const existingCartItem = cartItems.find((item) => item.product.id === product.id);
-  const initialQty = existingCartItem ? existingCartItem.quantity : (product.stock > 0 ? 1 : 0);
-
-  const [quantity, setQuantity] = useState(initialQty);
-  const [addedToCart, setAddedToCart] = useState(false);
-
-  // Sync state if cartItems changes (e.g. user updated quantity in cart page or another tab)
-  React.useEffect(() => {
-    if (existingCartItem) {
-      setQuantity(existingCartItem.quantity);
-    }
-  }, [existingCartItem]);
 
   // Parse variants from backend product
   const parsedVariants = React.useMemo(() => {
@@ -85,16 +71,8 @@ export default function ProductDetailsClient({
     parsedVariants.sizes[0] || ''
   );
 
-  const activeColorImage = React.useMemo(() => {
-    if (!selectedColor) return null;
-    const found = parsedVariants.colors.find(
-      (c) => c.name.toLowerCase() === selectedColor.toLowerCase()
-    );
-    return found?.imageUrl || null;
-  }, [selectedColor, parsedVariants.colors]);
-
-  const getAttributes = () => {
-    const attributes = [];
+  const selectedAttributes = React.useMemo(() => {
+    const attributes: { name: string; value: string }[] = [];
     if (selectedColor) {
       attributes.push({ name: 'Color', value: selectedColor });
     }
@@ -109,18 +87,49 @@ export default function ProductDetailsClient({
       }
     }
     return attributes;
-  };
+  }, [selectedColor, selectedSize, product.category]);
+
+  const selectedVariant = React.useMemo(
+    () => resolveVariantForAttributes(product, selectedAttributes),
+    [product, selectedAttributes],
+  );
+
+  const activeCartItemId = buildCartItemId(product.id, selectedAttributes, selectedVariant?.id);
+
+  // Find existing quantity in cart for this product + selected variant
+  const existingCartItem = cartItems.find((item) => item.id === activeCartItemId);
+  const initialQty = existingCartItem ? existingCartItem.quantity : (product.stock > 0 ? 1 : 0);
+
+  const [quantity, setQuantity] = useState(initialQty);
+  const [addedToCart, setAddedToCart] = useState(false);
+
+  // Sync state if cartItems or selected variant changes
+  React.useEffect(() => {
+    if (existingCartItem) {
+      setQuantity(existingCartItem.quantity);
+    } else if (product.stock > 0) {
+      setQuantity(1);
+    }
+  }, [existingCartItem, product.stock]);
+
+  const activeColorImage = React.useMemo(() => {
+    if (!selectedColor) return null;
+    const found = parsedVariants.colors.find(
+      (c) => c.name.toLowerCase() === selectedColor.toLowerCase()
+    );
+    return found?.imageUrl || null;
+  }, [selectedColor, parsedVariants.colors]);
 
   const handleAddToCart = () => {
     if (product.stock <= 0 || quantity <= 0) return;
-    setCartItemQuantity(product, quantity, getAttributes());
+    setCartItemQuantity(product, quantity, selectedAttributes, selectedVariant?.id);
     setAddedToCart(true);
     setTimeout(() => setAddedToCart(false), 2000);
   };
 
   const handleBuyNow = () => {
     if (product.stock <= 0 || quantity <= 0) return;
-    setCartItemQuantity(product, quantity, getAttributes());
+    setCartItemQuantity(product, quantity, selectedAttributes, selectedVariant?.id);
     router.push('/cart');
   };
 

@@ -106,14 +106,6 @@ export async function estimateShipping(params: {
   });
 }
 
-export async function getShipmentByOrderId(orderId: string): Promise<ShipmentDetails | null> {
-  try {
-    return await apiFetch<ShipmentDetails>(`/api/shipping/orders/${orderId}`);
-  } catch {
-    return null;
-  }
-}
-
 export async function trackShipment(orderId: string): Promise<ShipmentDetails | null> {
   try {
     return await apiFetch<ShipmentDetails>(`/api/shipping/orders/${orderId}/track`);

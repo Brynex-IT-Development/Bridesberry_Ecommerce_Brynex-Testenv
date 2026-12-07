@@ -2,7 +2,7 @@ import { AdminOrder, AdminOrderDetails, AdminCustomer, StatusType } from "@/type
 import { apiFetch } from "@/services/api";
 
 // Mappers to translate backend models into frontend type definitions
-export function mapBackendOrderToAdminOrder(order: any): AdminOrder {
+function mapBackendOrderToAdminOrder(order: any): AdminOrder {
   const customerName = order.customer
     ? `${order.customer.firstName || ""} ${order.customer.lastName || ""}`.trim()
     : "Guest Customer";
@@ -56,7 +56,7 @@ export function mapBackendOrderToAdminOrder(order: any): AdminOrder {
   };
 }
 
-export function mapBackendOrderToAdminOrderDetails(order: any): AdminOrderDetails {
+function mapBackendOrderToAdminOrderDetails(order: any): AdminOrderDetails {
   const customerName = order.customer
     ? `${order.customer.firstName || ""} ${order.customer.lastName || ""}`.trim()
     : "Guest Customer";
@@ -281,13 +281,5 @@ export async function revokeAllUserSessions(userId: string): Promise<boolean> {
     return true;
   } catch {
     return false;
-  }
-}
-
-export async function getCustomerById(id: string): Promise<AdminCustomer | undefined> {
-  try {
-    return await apiFetch<AdminCustomer>(`/api/customers/${id}`);
-  } catch {
-    return undefined;
   }
 }

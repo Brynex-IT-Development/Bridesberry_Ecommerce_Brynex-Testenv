@@ -22,6 +22,8 @@ import {
   IsNotEmpty,
   IsOptional,
   IsNumber,
+  IsInt,
+  Min,
   IsArray,
   ValidateNested,
 } from 'class-validator';
@@ -48,7 +50,8 @@ class CreateOrderItemBodyDto implements CreateOrderItemDto {
   @IsOptional()
   variantName?: string;
 
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   quantity: number;
 
   @IsNumber()
@@ -106,11 +109,13 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard)
   @Post()
   async createOrder(@Body() dto: CreateOrderBodyDto, @CurrentUser() user: any) {
+    const isAdmin =
+      user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN;
     let userId = (user as { id: string }).id;
-    if (dto.customerId && (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN)) {
+    if (dto.customerId && isAdmin) {
       userId = dto.customerId;
     }
-    return this.ordersService.create(userId, dto);
+    return this.ordersService.create(userId, dto, { isAdmin });
   }
 
   @UseGuards(JwtAuthGuard)

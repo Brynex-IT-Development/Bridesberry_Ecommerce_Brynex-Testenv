@@ -2,12 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useCart } from '../../context/CartContext';
+import { useCart, resolveVariantForAttributes } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { placeOrder } from '../../services/orders.service';
 import { createPhonepePayment } from '../../services/phonepe.service';
 import { estimateShipping, ShippingOption } from '../../services/shipping.service';
-import Link from 'next/link';
 
 interface AddressState {
   firstName: string;
@@ -23,8 +22,8 @@ interface AddressState {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cartItems, cartSubtotal, clearCart } = useCart();
-  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const { cartItems, cartSubtotal } = useCart();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
 
   // Require login/signup before checkout
   useEffect(() => {
@@ -62,13 +61,11 @@ export default function CheckoutPage() {
   const [orderNotes, setOrderNotes] = useState('');
   const [placingOrder, setPlacingOrder] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
-  const [confirmedOrder, setConfirmedOrder] = useState<{ id: string; orderNumber: string } | null>(null);
 
   // Shipping estimation states
   const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([]);
   const [selectedOptionCode, setSelectedOptionCode] = useState<string>('STANDARD');
   const [estimatingShipping, setEstimatingShipping] = useState(false);
-  const [freeEligible, setFreeEligible] = useState(false);
 
   // Auto-estimate shipping when postal code is entered
   useEffect(() => {
@@ -82,7 +79,6 @@ export default function CheckoutPage() {
         .then((res) => {
           if (res && res.options && res.options.length > 0) {
             setShippingOptions(res.options);
-            setFreeEligible(res.freeShippingEligible);
             if (!res.options.some((o) => o.code === selectedOptionCode)) {
               setSelectedOptionCode(res.options[0].code);
             }
@@ -128,14 +124,28 @@ export default function CheckoutPage() {
     e.preventDefault();
     setPlacingOrder(true);
 
-    const payloadItems = cartItems.map((item) => ({
-      productId: item.product.id,
-      variantId: (item.product.variants && item.product.variants.length > 0) ? (item.product.variants[0] as { id: string }).id : undefined,
-      name: item.product.title || item.product.name || 'Handcrafted Jewelry',
-      sku: item.product.sku || `SKU-${item.product.id.substring(0, 8)}`,
-      quantity: item.quantity,
-      price: item.product.price,
-    }));
+    const payloadItems = cartItems.map((item) => {
+      const matchedVariant = resolveVariantForAttributes(
+        item.product,
+        item.selectedAttributes || [],
+        item.variantId,
+      );
+      const fallbackVariant =
+        !matchedVariant && item.product.variants && item.product.variants.length > 0
+          ? (item.product.variants[0] as { id: string; name?: string; sku?: string })
+          : undefined;
+      const chosenVariant = matchedVariant || fallbackVariant;
+
+      return {
+        productId: item.product.id,
+        variantId: item.variantId || chosenVariant?.id,
+        variantName: item.variantName || chosenVariant?.name,
+        name: item.product.title || item.product.name || 'Handcrafted Jewelry',
+        sku: chosenVariant?.sku || item.product.sku || `SKU-${item.product.id.substring(0, 8)}`,
+        quantity: item.quantity,
+        price: item.product.price,
+      };
+    });
 
     try {
       const orderRes = await placeOrder({
@@ -163,50 +173,6 @@ export default function CheckoutPage() {
     return (
       <div className="min-h-screen flex items-center justify-center pt-24">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#c59b27]"></div>
-      </div>
-    );
-  }
-
-  if (confirmedOrder) {
-    return (
-      <div className="min-h-screen pt-32 px-[6.5%] max-w-2xl mx-auto text-left space-y-8 font-sans">
-        <div className="bg-amber-50/50 border border-amber-100 p-8 rounded-3xl space-y-4">
-          <div className="w-10 h-10 bg-amber-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
-            ⌛
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-neutral-900 tracking-tight font-raleway">Order Requested</h1>
-            <p className="text-xs text-neutral-500 mt-1 font-questrial leading-relaxed">
-              Your order has been recorded successfully. Please note that the order status is currently <span className="font-bold text-amber-700">PENDING_PAYMENT</span>. Stock remains unchanged while payment and allocation rules are pending.
-            </p>
-          </div>
-          
-          <div className="border-t border-neutral-100 pt-4 grid grid-cols-2 gap-4 text-xs">
-            <div>
-              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block font-sans">Order Ref</span>
-              <span className="font-bold text-neutral-800 mt-0.5 block">#{confirmedOrder.orderNumber}</span>
-            </div>
-            <div>
-              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block font-sans">Payment Status</span>
-              <span className="font-semibold text-amber-700 mt-0.5 block">PENDING</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-3 pt-4">
-          <Link
-            href="/orders"
-            className="flex-1 text-center bg-neutral-950 hover:bg-neutral-850 text-white font-semibold text-xs tracking-wider uppercase py-4 rounded-xl transition-colors font-questrial cursor-pointer"
-          >
-            Track in My Orders
-          </Link>
-          <Link
-            href="/shop"
-            className="flex-1 text-center border border-neutral-200 hover:bg-neutral-50 text-neutral-700 font-semibold text-xs tracking-wider uppercase py-4 rounded-xl transition-colors font-questrial"
-          >
-            Continue Shopping
-          </Link>
-        </div>
       </div>
     );
   }

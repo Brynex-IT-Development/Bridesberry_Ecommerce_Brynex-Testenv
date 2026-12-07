@@ -7,7 +7,7 @@ import {
 import { apiFetch } from "@/services/api";
 
 // ----- Helpers & Mappers -----
-export function mapBackendProduct(p: BackendProductResponse): Product {
+function mapBackendProduct(p: BackendProductResponse): Product {
   const price = p.sellingPrice ? Number(p.sellingPrice) : 0;
   const mrp = p.mrp ? Number(p.mrp) : price;
   const discount = mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
@@ -85,10 +85,10 @@ export function mapBackendProduct(p: BackendProductResponse): Product {
   };
 }
 
-export function mapBackendProductToAdminFormData(data: BackendProductResponse): AdminProductFormData {
+function mapBackendProductToAdminFormData(data: BackendProductResponse): AdminProductFormData {
   const standardMaterials = ["Gold", "Silver", "Platinum", "Diamond", "Emerald"];
-  const savedMaterial = data.material || "Gold";
-  const isStandardMaterial = standardMaterials.includes(savedMaterial);
+  const savedMaterial = data.material || "";
+  const isStandardMaterial = !savedMaterial || standardMaterials.includes(savedMaterial);
 
   return {
     id: data.id,
@@ -108,6 +108,10 @@ export function mapBackendProductToAdminFormData(data: BackendProductResponse): 
     discountPercent: data.discountPercent || 0,
     taxCategory: data.taxCategory || "GST 3%",
     costPrice: data.costPrice?.toString() || "",
+    packageLength: data.packageLength ?? null,
+    packageWidth: data.packageWidth ?? null,
+    packageHeight: data.packageHeight ?? null,
+    packageWeight: data.packageWeight ?? null,
     trackInventory: data.inventory ? true : false,
     initialStock: data.inventory?.currentStock ?? 0,
     minStock: data.inventory?.minimumRequired ?? 0,
@@ -136,7 +140,7 @@ export function mapBackendProductToAdminFormData(data: BackendProductResponse): 
   };
 }
 
-export function mapBackendProductToAdminProduct(p: BackendProductResponse): AdminProduct {
+function mapBackendProductToAdminProduct(p: BackendProductResponse): AdminProduct {
   const currentStock = p.inventory?.currentStock ?? 0;
   
   let stockStatus: "In Stock" | "Low Stock" | "Out of Stock" = "In Stock";

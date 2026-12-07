@@ -1,14 +1,13 @@
 'use client';
 
 import React, { useEffect, useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useCart } from '../../../context/CartContext';
 import { verifyPhonepePayment, retryPhonepePayment } from '../../../services/phonepe.service';
 import Link from 'next/link';
 
 function PaymentStatusContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const { clearCart } = useCart();
 
   const [loading, setLoading] = useState(true);

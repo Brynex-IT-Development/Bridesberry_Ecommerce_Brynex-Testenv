@@ -8,6 +8,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import ProductCard from '../../components/product/ProductCard';
 import { getProducts } from '../../services/products.service';
+import { isVisibleCatalogProduct } from '@/lib/utils';
 import { Product } from '../../types/product';
 
 export default function CartPage() {
@@ -28,7 +29,7 @@ export default function CartPage() {
     getProducts().then((res) => {
       const cartProductIds = cartItems.map((item) => item.product.id);
       const filtered = res
-        .filter((p) => p.id !== "SKU-005" && !cartProductIds.includes(p.id))
+        .filter((p) => isVisibleCatalogProduct(p) && !cartProductIds.includes(p.id))
         .slice(0, 4);
       setRecommendations(filtered);
     });

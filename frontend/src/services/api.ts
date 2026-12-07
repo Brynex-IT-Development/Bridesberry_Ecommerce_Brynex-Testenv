@@ -12,6 +12,41 @@ const BASE_URL =
 
 const TOKEN_KEY = 'jewel_auth_token';
 let inMemoryToken = '';
+let inFlightRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (inFlightRefreshPromise) {
+    return inFlightRefreshPromise;
+  }
+
+  inFlightRefreshPromise = (async () => {
+    try {
+      const refreshResponse = await fetch(`${BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+      });
+
+      if (refreshResponse.ok) {
+        const data = await refreshResponse.json();
+        const nextToken = typeof data?.accessToken === 'string' ? data.accessToken : '';
+        setAccessToken(nextToken);
+        return nextToken || null;
+      }
+
+      setAccessToken('');
+      return null;
+    } catch (err) {
+      console.error('Failed silent refresh:', err);
+      setAccessToken('');
+      return null;
+    } finally {
+      inFlightRefreshPromise = null;
+    }
+  })();
+
+  return inFlightRefreshPromise;
+}
 
 export function setAccessToken(token: string) {
   inMemoryToken = token;
@@ -28,7 +63,7 @@ export function setAccessToken(token: string) {
   }
 }
 
-export function getAccessToken(): string {
+function getAccessToken(): string {
   if (inMemoryToken) return inMemoryToken;
   if (typeof window !== 'undefined') {
     try {
@@ -102,8 +137,8 @@ export async function apiFetch<T = unknown>(path: string, options: RequestOption
   let response: Response;
   try {
     response = await fetch(url, mergedOptions);
-  } catch (err: any) {
-    if (err?.name === 'AbortError') {
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') {
       if (options.signal?.aborted) {
         throw err;
       }
@@ -114,28 +149,30 @@ export async function apiFetch<T = unknown>(path: string, options: RequestOption
     clearTimeout(timeoutId);
   }
 
-  // If unauthorized and we haven't already skipped refresh, attempt token rotation
+  // If unauthorized and we haven't already skipped refresh, deduplicate concurrent token rotations
   if (response.status === 401 && !options.skipAuthRefresh) {
-    try {
-      const refreshResponse = await fetch(`${BASE_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-      });
-
-      if (refreshResponse.ok) {
-        const data = await refreshResponse.json();
-        setAccessToken(data.accessToken);
-
-        // Re-attempt original request with the new access token
-        headers.set('Authorization', `Bearer ${data.accessToken}`);
-        response = await fetch(url, { ...mergedOptions, headers });
-      } else {
-        setAccessToken('');
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      headers.set('Authorization', `Bearer ${newToken}`);
+      const retryController = new AbortController();
+      const retryTimeoutId = setTimeout(() => retryController.abort(), timeoutMs);
+      let retrySignal: AbortSignal = retryController.signal;
+      if (options.signal) {
+        if (typeof AbortSignal.any === 'function') {
+          retrySignal = AbortSignal.any([options.signal, retryController.signal]);
+        } else {
+          options.signal.addEventListener(
+            'abort',
+            () => retryController.abort(options.signal?.reason),
+            { once: true },
+          );
+        }
       }
-    } catch (err) {
-      console.error('Failed silent refresh:', err);
-      setAccessToken('');
+      try {
+        response = await fetch(url, { ...mergedOptions, headers, signal: retrySignal });
+      } finally {
+        clearTimeout(retryTimeoutId);
+      }
     }
   }
 

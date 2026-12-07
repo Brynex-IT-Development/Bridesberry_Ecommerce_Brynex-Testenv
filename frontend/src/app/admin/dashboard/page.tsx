@@ -1,26 +1,27 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import React from "react";
+import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
 import DashboardStats from "@/components/admin/dashboard/DashboardStats";
-import SalesAnalyticsChart from "@/components/admin/dashboard/SalesAnalyticsChart";
+import AdminLoadingSpinner from "@/components/admin/shared/AdminLoadingSpinner";
+
+const SalesAnalyticsChart = dynamic(
+  () => import("@/components/admin/dashboard/SalesAnalyticsChart"),
+  {
+    loading: () => (
+      <div className="bg-white border border-neutral-200 rounded-xl p-6 h-80 animate-pulse" />
+    ),
+  },
+);
 
 export default function AdminDashboardPage() {
-  const router = useRouter();
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const breadcrumbs = [{ label: "Dashboard" }];
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-[#F8F8F8] flex items-center justify-center">
-        <div className="text-center space-y-2">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#c59b27] mx-auto"></div>
-          <p className="text-xs text-neutral-500 font-sans uppercase tracking-widest">Checking admin session...</p>
-        </div>
-      </div>
-    );
+    return <AdminLoadingSpinner />;
   }
 
   if (!isAuthenticated || !isAdmin) {

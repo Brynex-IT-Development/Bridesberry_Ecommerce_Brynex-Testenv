@@ -34,7 +34,7 @@ export class PrismaService
             ca: fs.readFileSync(certPath),
           };
         }
-      } catch (e) {
+      } catch {
         // Fallback silently to rejectUnauthorized
       }
     }

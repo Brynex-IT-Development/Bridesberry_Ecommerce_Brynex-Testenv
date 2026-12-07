@@ -203,6 +203,12 @@ export interface AdminProductFormData {
   costPrice?: string;
   preferredVendor?: string;
   purchaseNotes?: string;
+
+  // Shipping / Package Dimensions
+  packageLength?: number | null;
+  packageWidth?: number | null;
+  packageHeight?: number | null;
+  packageWeight?: number | null;
   
   // Inventory
   trackInventory: boolean;

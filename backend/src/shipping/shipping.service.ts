@@ -1,4 +1,12 @@
-import { Injectable, Inject, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  Logger,
+  HttpException,
+  HttpStatus,
+  UnauthorizedException,
+} from '@nestjs/common';
+import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { SHIPPING_PROVIDER, ShippingProvider } from './providers/ShippingProvider';
@@ -27,9 +35,15 @@ export class ShippingService {
   /**
    * Track shipment for order using TrackingService
    */
-  async trackShipment(orderId: string) {
-    const shipment = await this.prisma.shipment.findUnique({ where: { orderId } });
+  async trackShipment(orderId: string, user?: { id: string; role: string }) {
+    const shipment = await this.prisma.shipment.findUnique({
+      where: { orderId },
+      include: { order: { select: { customerId: true } } },
+    });
     if (!shipment) {
+      throw new HttpException('Shipment record not found for this order.', HttpStatus.NOT_FOUND);
+    }
+    if (user && user.role === 'CUSTOMER' && shipment.order?.customerId !== user.id) {
       throw new HttpException('Shipment record not found for this order.', HttpStatus.NOT_FOUND);
     }
     return this.trackingService.syncTracking(shipment.id);
@@ -65,8 +79,16 @@ export class ShippingService {
    */
   async handleWebhook(payload: any, secretHeader?: string) {
     const settings = await this.getEffectiveSettings();
-    if (settings.webhookSecret && secretHeader !== settings.webhookSecret) {
-      this.logger.warn('Webhook secret mismatch header token.');
+    if (settings.webhookSecret) {
+      const expected = Buffer.from(settings.webhookSecret, 'utf8');
+      const provided = Buffer.from(secretHeader || '', 'utf8');
+      const isValid =
+        expected.length === provided.length &&
+        crypto.timingSafeEqual(expected, provided);
+      if (!isValid) {
+        this.logger.warn('Webhook secret mismatch header token. Rejecting request.');
+        throw new UnauthorizedException('Invalid webhook secret.');
+      }
     }
 
     const rawStr = JSON.stringify(payload);
@@ -195,14 +217,24 @@ export class ShippingService {
   /**
    * Get Shipment details by Order ID
    */
-  async getShipmentByOrderId(orderId: string) {
-    return this.prisma.shipment.findUnique({
+  async getShipmentByOrderId(orderId: string, user?: { id: string; role: string }) {
+    const shipment = await this.prisma.shipment.findUnique({
       where: { orderId },
       include: {
+        order: { select: { customerId: true } },
         events: { orderBy: { eventTimestamp: 'desc' } },
         logs: { orderBy: { createdAt: 'desc' } },
       },
     });
+    if (
+      shipment &&
+      user &&
+      user.role === 'CUSTOMER' &&
+      shipment.order?.customerId !== user.id
+    ) {
+      throw new HttpException('Shipment record not found for this order.', HttpStatus.NOT_FOUND);
+    }
+    return shipment;
   }
 
   /**

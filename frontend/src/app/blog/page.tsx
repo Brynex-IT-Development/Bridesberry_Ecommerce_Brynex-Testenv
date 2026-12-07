@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { BLOG_POSTS, BLOG_CATEGORIES, BlogPost } from "@/data/blog";
+import { BLOG_POSTS, BLOG_CATEGORIES } from "@/data/blog";
 
 function SafeImage({
   src,

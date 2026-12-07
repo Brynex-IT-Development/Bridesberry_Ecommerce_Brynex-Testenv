@@ -1,8 +1,16 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
-import NewProductForm from "@/components/admin/products/NewProductForm";
+
+const NewProductForm = dynamic(() => import("@/components/admin/products/NewProductForm"), {
+  loading: () => (
+    <div className="p-8 text-center text-xs font-semibold text-neutral-500 font-questrial">
+      Loading product editor...
+    </div>
+  ),
+});
 
 export default function AddProductPage() {
   const breadcrumbs = [

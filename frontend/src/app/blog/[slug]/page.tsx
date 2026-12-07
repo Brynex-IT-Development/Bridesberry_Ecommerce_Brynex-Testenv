@@ -1,9 +1,9 @@
-import React, { use } from "react";
+import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
-import { BLOG_POSTS, BlogPost } from "@/data/blog";
+import { BLOG_POSTS } from "@/data/blog";
 
 interface PageProps {
   params: Promise<{ slug: string }>;

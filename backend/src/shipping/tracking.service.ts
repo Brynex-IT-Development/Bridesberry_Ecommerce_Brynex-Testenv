@@ -141,24 +141,27 @@ export class TrackingService {
 
   mapStatusToEnum(srStatus: string): ShipmentStatus {
     const s = (srStatus || '').toUpperCase().trim();
+    if (s.includes('RTO') && s.includes('DELIVERED')) return ShipmentStatus.RTO_DELIVERED;
+    if (s.includes('RTO')) return ShipmentStatus.RTO_INITIATED;
+    if (s.includes('CANCEL')) return ShipmentStatus.CANCELLED;
+    if (s.includes('UNDELIVERED')) return ShipmentStatus.IN_TRANSIT;
     if (s.includes('DELIVERED')) return ShipmentStatus.DELIVERED;
     if (s.includes('OUT FOR DELIVERY')) return ShipmentStatus.OUT_FOR_DELIVERY;
     if (s.includes('IN TRANSIT') || s.includes('DISPATCHED') || s.includes('SHIPPED')) return ShipmentStatus.IN_TRANSIT;
     if (s.includes('PICKED UP')) return ShipmentStatus.PICKED_UP;
     if (s.includes('PICKUP SCHEDULED')) return ShipmentStatus.PICKUP_SCHEDULED;
     if (s.includes('ASSIGNED')) return ShipmentStatus.COURIER_ASSIGNED;
-    if (s.includes('CANCEL')) return ShipmentStatus.CANCELLED;
-    if (s.includes('RTO')) return ShipmentStatus.RTO_INITIATED;
     return ShipmentStatus.NEW;
   }
 
   mapStatusToOrderStatus(srStatus: string): string | null {
     const s = (srStatus || '').toUpperCase().trim();
+    if (s.includes('RTO')) return 'RETURNED';
+    if (s.includes('CANCEL')) return 'CANCELLED';
+    if (s.includes('UNDELIVERED')) return null;
     if (s.includes('DELIVERED')) return 'DELIVERED';
     if (s.includes('OUT FOR DELIVERY') || s.includes('IN TRANSIT') || s.includes('SHIPPED')) return 'SHIPPED';
     if (s.includes('PICKED UP') || s.includes('PACKED')) return 'PACKED';
-    if (s.includes('CANCEL')) return 'CANCELLED';
-    if (s.includes('RTO')) return 'RETURNED';
     return null;
   }
 }

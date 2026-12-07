@@ -19,26 +19,14 @@
   --font-questrial: var(--font-questrial);
   --font-raleway: var(--font-raleway);
   --font-stacksans: var(--font-stacksans);
-  --font-googlesans: var(--font-googlesans);
   --font-abhaya: var(--font-abhaya-libre);
   --font-stack-headline: var(--font-stack-headline);
   --font-stack-text: var(--font-stack-text);
-  --font-script: var(--font-windsong);
-  
+
   --color-gold-50: #faf8f2;
-  --color-gold-100: #f4efdb;
   --color-gold-200: #e8dbb4;
-  --color-gold-300: #dcc88d;
-  --color-gold-400: #d0b466;
   --color-gold-500: #c59b27; /* Luxurious Gold accent */
   --color-gold-600: #a9831e;
-  --color-gold-700: #8c6a16;
-  --color-gold-800: #6f520f;
-  --color-gold-900: #523b08;
-  
-  --color-luxury-charcoal: #111111;
-  --color-luxury-offwhite: #fafafa;
-  --color-luxury-sand: #f5f2eb;
 }
 
 /* Custom base styles */
@@ -68,14 +56,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3, h4, h5, h6, .font-serif-luxury {
+h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-raleway);
   letter-spacing: 0.02em;
-}
-
-/* Luxury border utilities */
-.border-gold-subtle {
-  border-color: rgba(197, 155, 39, 0.2);
 }
 
 /* Hide scrollbar for Chrome, Safari and Opera */

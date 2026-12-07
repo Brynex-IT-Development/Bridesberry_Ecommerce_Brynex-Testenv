@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Download, Search, CheckCircle2, AlertCircle } from "lucide-react";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
 import { getVendors } from "@/services/vendors.service";
+import { downloadCsv } from "@/lib/utils";
 import { Vendor } from "@/types/vendor";
 
 export default function VendorsListPage() {
@@ -38,31 +39,22 @@ export default function VendorsListPage() {
   const handleExportCSV = () => {
     if (filteredVendors.length === 0) return;
 
-    const headers = ["ID", "Display Name", "Company Name", "Email", "Work Phone", "Mobile", "GST Treatment", "Payables (INR)", "Unused Credits (INR)", "Status"];
-    const rows = filteredVendors.map((v) => [
-      v.id,
-      v.displayName,
-      v.companyName,
-      v.email,
-      v.workPhone,
-      v.mobile,
-      v.gstTreatment,
-      v.payables,
-      v.unusedCredits,
-      v.status,
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `vendors_export_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(
+      `vendors_export_${Date.now()}.csv`,
+      ["ID", "Display Name", "Company Name", "Email", "Work Phone", "Mobile", "GST Treatment", "Payables (INR)", "Unused Credits (INR)", "Status"],
+      filteredVendors.map((v) => [
+        v.id,
+        v.displayName,
+        v.companyName,
+        v.email,
+        v.workPhone,
+        v.mobile,
+        v.gstTreatment,
+        v.payables,
+        v.unusedCredits,
+        v.status,
+      ]),
+    );
   };
 
   const breadcrumbs = [{ label: "Dashboard", href: "/admin/dashboard" }, { label: "Vendors" }];

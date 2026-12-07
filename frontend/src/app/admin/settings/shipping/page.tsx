@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
+import AdminToast from "@/components/admin/shared/AdminToast";
 import {
   getShippingSettings,
   updateShippingSettings,
@@ -80,14 +81,10 @@ export default function AdminShippingSettingsPage() {
   return (
     <div className="flex flex-col min-h-screen bg-[#F8F8F8] text-left">
       {/* Toast alert */}
-      {toastMessage && (
-        <div className="fixed top-24 right-6 z-50 bg-[#1C1B19] text-white border border-[#C99213] rounded-lg shadow-xl px-5 py-3 text-xs font-semibold flex items-center space-x-2 animate-bounce font-sans">
-          <svg className="w-4 h-4 text-[#C99213]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AdminToast
+        message={toastMessage}
+        className="fixed top-24 right-6 z-50 bg-[#1C1B19] text-white border border-[#C99213] rounded-lg shadow-xl px-5 py-3 text-xs font-semibold flex items-center space-x-2 animate-bounce font-sans"
+      />
 
       <AdminTopbar breadcrumbItems={breadcrumbs} showSearch={false} />
 

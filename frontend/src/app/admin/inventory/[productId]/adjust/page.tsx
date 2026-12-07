@@ -4,6 +4,7 @@ import React, { use, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
+import AdminToast from "@/components/admin/shared/AdminToast";
 import StockAdjustmentForm from "@/components/admin/inventory/StockAdjustmentForm";
 import { getAdminProductBySku } from "@/services/products.service";
 import { adjustStock } from "@/services/inventory.service";
@@ -108,14 +109,10 @@ function StockAdjustmentPageContent({ productId }: { productId: string }) {
   return (
     <div className="flex-1 p-6 md:p-8 space-y-6 max-w-2xl w-full mx-auto">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-24 right-6 z-50 bg-neutral-900 text-white border border-[#C99213] rounded-lg shadow-xl px-5 py-3 text-xs font-semibold flex items-center space-x-2 animate-bounce">
-          <svg className="w-4 h-4 text-[#C99213]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AdminToast
+        message={toastMessage}
+        className="fixed top-24 right-6 z-50 bg-neutral-900 text-white border border-[#C99213] rounded-lg shadow-xl px-5 py-3 text-xs font-semibold flex items-center space-x-2 animate-bounce"
+      />
 
       {/* Header bar */}
       <AdminTopbar

@@ -45,11 +45,14 @@ export class PhonepeService {
   /**
    * Generates a PhonePe payment redirect URL for a given order
    */
-  async createPayment(orderId: string): Promise<{ redirectUrl: string }> {
+  async createPayment(
+    orderId: string,
+    user: { id: string; role: string },
+  ): Promise<{ redirectUrl: string }> {
     this.logger.log(`Initiating payment for Order: ${orderId}`);
     
-    // Fetch the order to get the total amount
-    const order = await this.ordersService.findOne(orderId, { id: '', role: 'ADMIN' });
+    // Enforce order ownership for CUSTOMER role
+    const order = await this.ordersService.findOne(orderId, user);
     if (!order) {
       this.logger.error(`Payment initiation failed: Order ${orderId} not found`);
       throw new BadRequestException(`Order ${orderId} not found.`);
@@ -114,7 +117,7 @@ export class PhonepeService {
       if (resData.success && resData.data?.instrumentResponse?.redirectInfo?.url) {
         // Save the merchant transaction ID in database
         await this.prisma.order.update({
-          where: { id: orderId },
+          where: { id: order.id },
           data: {
             merchantTransactionId,
             paymentProvider: 'PhonePe',
@@ -173,8 +176,35 @@ export class PhonepeService {
         throw new BadRequestException('Order not found for transaction.');
       }
 
+      const sanitizePublicOrder = (o: {
+        id: string;
+        orderNumber: string;
+        status: string;
+        paymentStatus: string;
+        phonepeTransactionId: string | null;
+        merchantTransactionId: string | null;
+      }) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        paymentStatus: o.paymentStatus,
+        phonepeTransactionId: o.phonepeTransactionId,
+        merchantTransactionId: o.merchantTransactionId,
+      });
+
       // Handle successful status response
       if (resData.success && resData.code === 'PAYMENT_SUCCESS') {
+        const expectedAmountPaise = Math.round(Number(order.total) * 100);
+        if (
+          resData.data?.amount != null &&
+          Number(resData.data.amount) !== expectedAmountPaise
+        ) {
+          this.logger.error(
+            `Amount mismatch for Order ${order.id}: expected ${expectedAmountPaise}, got ${resData.data.amount}`,
+          );
+          throw new BadRequestException('Payment amount mismatch.');
+        }
+
         this.logger.log(`Payment confirmed SUCCESS for Order ${order.id}. Transitioning state and deducting stock...`);
         const phonepeTransactionId = resData.data.transactionId;
         const paymentDetails = {
@@ -191,20 +221,20 @@ export class PhonepeService {
         this.logger.log(`Order ${order.id} marked as PAID. Inventory deducted successfully.`);
         return {
           status: 'SUCCESS',
-          order: updatedOrder,
+          order: sanitizePublicOrder(updatedOrder),
         };
       } else if (resData.success && resData.code === 'PAYMENT_PENDING') {
         this.logger.warn(`Payment remains PENDING for Order ${order.id}.`);
         return {
           status: 'PENDING',
-          order,
+          order: sanitizePublicOrder(order),
         };
       } else {
         this.logger.error(`Payment failed or cancelled (Code: ${resData.code}) for Order ${order.id}.`);
         const failedOrder = await this.ordersService.markOrderAsFailed(order.id, JSON.stringify(resData));
         return {
           status: 'FAILED',
-          order: failedOrder,
+          order: sanitizePublicOrder(failedOrder),
         };
       }
     } catch (err) {
@@ -227,11 +257,19 @@ export class PhonepeService {
     }
 
     const decodedPayloadStr = Buffer.from(base64Response, 'base64').toString('utf-8');
-    const callbackData: PhonepeCallbackPayload = JSON.parse(decodedPayloadStr);
+    let callbackData: PhonepeCallbackPayload;
+    try {
+      callbackData = JSON.parse(decodedPayloadStr);
+    } catch {
+      throw new BadRequestException('Malformed callback payload.');
+    }
     
     this.logger.log(`Callback decoded payload: ${decodedPayloadStr}`);
     
-    const merchantTransactionId = callbackData.data.merchantTransactionId;
+    const merchantTransactionId = callbackData?.data?.merchantTransactionId;
+    if (!merchantTransactionId) {
+      throw new BadRequestException('Missing merchantTransactionId in callback.');
+    }
     const order = await this.prisma.order.findFirst({
       where: { merchantTransactionId },
     });
@@ -242,6 +280,17 @@ export class PhonepeService {
     }
 
     if (callbackData.success && callbackData.code === 'PAYMENT_SUCCESS') {
+      const expectedAmountPaise = Math.round(Number(order.total) * 100);
+      if (
+        callbackData.data?.amount != null &&
+        Number(callbackData.data.amount) !== expectedAmountPaise
+      ) {
+        this.logger.error(
+          `Callback amount mismatch for Order ${order.id}: expected ${expectedAmountPaise}, got ${callbackData.data.amount}`,
+        );
+        throw new BadRequestException('Payment amount mismatch.');
+      }
+
       this.logger.log(`Callback confirmation SUCCESS for Order ${order.id}. Settle order...`);
       const paymentDetails = {
         paymentMethod: callbackData.data.paymentInstrument?.type || 'Online',
@@ -302,7 +351,7 @@ export class PhonepeService {
 
     // Update order state
     await this.prisma.order.update({
-      where: { id: orderId },
+      where: { id: order.id },
       data: {
         paymentStatus: 'REFUNDED',
         paymentResponse: JSON.stringify(mockRefundResponse),

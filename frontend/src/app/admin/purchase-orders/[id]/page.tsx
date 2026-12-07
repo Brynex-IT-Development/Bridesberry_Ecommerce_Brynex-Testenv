@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Edit, Trash2, Printer, FileText } from "lucide-react";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
-import { getPurchaseOrderById, updatePurchaseOrder, updatePurchaseOrderStatus, receivePurchaseOrderItems } from "@/services/purchase-orders.service";
+import { getPurchaseOrderById, updatePurchaseOrderStatus, receivePurchaseOrderItems } from "@/services/purchase-orders.service";
 import { PurchaseOrder } from "@/types/purchase-order";
 
 export default function PurchaseOrderDetailPage() {

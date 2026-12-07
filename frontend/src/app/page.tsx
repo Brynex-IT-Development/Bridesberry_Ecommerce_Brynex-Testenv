@@ -1,23 +1,23 @@
 import React, { Suspense } from "react";
+import dynamic from "next/dynamic";
 import HeroSection from "../components/home/HeroSection";
 import CategorySection, { CategorySectionSkeleton } from "../components/home/CategorySection";
 import BestSellerSection from "../components/home/BestSellerSection";
 import EditorialShowcaseSection from "../components/home/EditorialShowcaseSection";
-import InstagramSection from "../components/home/InstagramSection";
-import PromoPopup from "../components/home/PromoPopup";
 
 import { getProducts } from "@/services/products.service";
 import { getSystemSettings } from "@/services/system-settings.service";
-import { getCategories } from "@/services/categories.service";
+
+const InstagramSection = dynamic(() => import("../components/home/InstagramSection"));
+const PromoPopup = dynamic(() => import("../components/home/PromoPopup"));
 
 export const revalidate = 60;
 
 export default async function Home() {
-  const [newArrivalsResponse, bestSellersResponse, settings, categories] = await Promise.all([
+  const [newArrivalsResponse, bestSellersResponse, settings] = await Promise.all([
     getProducts({ newArrival: true }),
     getProducts({ bestSeller: true }),
     getSystemSettings(),
-    getCategories(),
   ]);
 
   const bestSellers =
@@ -47,7 +47,7 @@ export default async function Home() {
       <div className="relative z-20 bg-white">
         {/* Categories Grid + Modern Jewelry Editorial Section */}
         <Suspense fallback={<CategorySectionSkeleton />}>
-          <CategorySection categories={categories} settings={settings} />
+          <CategorySection settings={settings} />
         </Suspense>
 
         {/* Explore Products / Best Selling Showcase (4x2 Grid) */}

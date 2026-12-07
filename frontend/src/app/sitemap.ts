@@ -1,5 +1,6 @@
 import { MetadataRoute } from "next";
 import { getProducts } from "@/services/products.service";
+import { isVisibleCatalogProduct } from "@/lib/utils";
 import { getCategories } from "@/services/categories.service";
 import { BLOG_POSTS } from "@/data/blog";
 import { COLLECTIONS_DATA } from "@/data/collections";
@@ -91,7 +92,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const products = await getProducts();
     productRoutes = products
-      .filter((p) => p.slug && p.id !== "SKU-005")
+      .filter((p) => p.slug && isVisibleCatalogProduct(p))
       .map((p) => ({
         url: `${baseUrl}/product/${p.slug}`,
         lastModified: now,

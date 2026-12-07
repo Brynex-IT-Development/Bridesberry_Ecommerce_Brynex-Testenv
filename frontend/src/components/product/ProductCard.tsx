@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion, useReducedMotion } from 'framer-motion';
 import { Product } from '../../types/product';
 import { useCart } from '../../context/CartContext';
 
@@ -15,7 +14,6 @@ interface ProductCardProps {
 export default function ProductCard({ product, centered = true }: ProductCardProps) {
   const { addToCart } = useCart();
   const [added, setAdded] = useState(false);
-  const shouldReduceMotion = useReducedMotion();
 
   // Fallback to secondary gallery image if explicit hoverImage is not configured
   const primaryImg = product.primaryImage || product.images?.[0] || '/placeholder.png';

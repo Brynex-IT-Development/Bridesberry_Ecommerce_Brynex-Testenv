@@ -167,8 +167,8 @@ export class EmailService {
           <div style="width: 250px; margin-left: auto; font-size: 13px; line-height: 1.8; border-top: 1px solid #e8dbb4; padding-top: 10px; text-align: right;">
             <div><strong>Subtotal:</strong> ₹${Number(order.subtotal).toFixed(2)}</div>
             <div><strong>GST (3%):</strong> ₹${Number(order.taxTotal).toFixed(2)}</div>
-            \${Number(order.shippingCharge) > 0 ? \`<div><strong>Shipping:</strong> ₹\${Number(order.shippingCharge).toFixed(2)}</div>\` : ''}
-            \${Number(order.discountAmount) > 0 ? \`<div style="color: #b91c1c;"><strong>Discount:</strong> -₹\${Number(order.discountAmount).toFixed(2)}</div>\` : ''}
+            ${Number(order.shippingCharge) > 0 ? `<div><strong>Shipping:</strong> ₹${Number(order.shippingCharge).toFixed(2)}</div>` : ''}
+            ${Number(order.discountAmount) > 0 ? `<div style="color: #b91c1c;"><strong>Discount:</strong> -₹${Number(order.discountAmount).toFixed(2)}</div>` : ''}
             <div style="font-size: 15px; font-weight: bold; color: #c59b27; border-top: 1px solid #e8dbb4; margin-top: 5px; padding-top: 5px;">
               <strong>Total:</strong> ₹${Number(order.total).toFixed(2)}
             </div>
@@ -231,8 +231,8 @@ export class EmailService {
           <span style="color: #c59b27; font-size: 28px; font-weight: bold; letter-spacing: 0.1em;">Brides Berry</span>
         </div>
         <div style="background-color: #ffffff; padding: 30px; border-radius: 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.02);">
-          <h2 style="font-size: 18px; font-weight: bold; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 0.05em; color: \${isOutOfStock ? '#b91c1c' : '#c59b27'}; border-bottom: 2px solid #e8dbb4; padding-bottom: 10px;">
-            \${isOutOfStock ? '⚠️ Product Out Of Stock!' : '⚠️ Low Stock Warning'}
+          <h2 style="font-size: 18px; font-weight: bold; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 0.05em; color: ${isOutOfStock ? '#b91c1c' : '#c59b27'}; border-bottom: 2px solid #e8dbb4; padding-bottom: 10px;">
+            ${isOutOfStock ? '⚠️ Product Out Of Stock!' : '⚠️ Low Stock Warning'}
           </h2>
           <p style="font-size: 14px; color: #333333;">Hello Admin,</p>
           <p style="font-size: 14px; line-height: 1.6; color: #555555;">
@@ -240,9 +240,9 @@ export class EmailService {
           </p>
           
           <div style="margin: 20px 0; padding: 15px; background-color: #faf8f2; border: 1px solid #e8dbb4; font-size: 13px; line-height: 1.6;">
-            <strong>Product:</strong> ${productName} \${variantName ? \`(\${variantName})\` : ''}<br />
+            <strong>Product:</strong> ${productName} ${variantName ? `(${variantName})` : ''}<br />
             <strong>SKU:</strong> ${sku}<br />
-            <strong>Remaining Stock:</strong> <span style="font-size: 16px; font-weight: bold; color: \${isOutOfStock ? '#b91c1c' : '#c59b27'};">${currentStock}</span><br />
+            <strong>Remaining Stock:</strong> <span style="font-size: 16px; font-weight: bold; color: ${isOutOfStock ? '#b91c1c' : '#c59b27'};">${currentStock}</span><br />
           </div>
 
           <p style="font-size: 13px; color: #555555;">Please reorder inventory soon to prevent checkout disruptions.</p>
@@ -256,7 +256,7 @@ export class EmailService {
 
     await this.sendEmail({
       to: adminEmail,
-      subject: isOutOfStock ? `[CRITICAL] Out of Stock: SKU \${sku}` : `[WARNING] Low Stock Alert: SKU \${sku} (Qty: \${currentStock})`,
+      subject: isOutOfStock ? `[CRITICAL] Out of Stock: SKU ${sku}` : `[WARNING] Low Stock Alert: SKU ${sku} (Qty: ${currentStock})`,
       html: template,
     });
   }

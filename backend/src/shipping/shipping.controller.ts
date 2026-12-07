@@ -12,6 +12,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Public } from '../auth/decorators/public.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserRole } from '../generated/prisma/client.js';
 import { ShippingService } from './shipping.service';
 import { CourierService } from './courier.service';
@@ -50,21 +51,27 @@ export class ShippingController {
   }
 
   /**
-   * Get Shipment details for an Order (Customer / Admin)
+   * Get Shipment details for an Order (Customer owner / Admin)
    */
   @UseGuards(JwtAuthGuard)
   @Get('orders/:orderId')
-  async getShipmentDetails(@Param('orderId') orderId: string) {
-    return this.shippingService.getShipmentByOrderId(orderId);
+  async getShipmentDetails(
+    @Param('orderId') orderId: string,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    return this.shippingService.getShipmentByOrderId(orderId, user);
   }
 
   /**
-   * Track Shipment live status (Customer / Admin)
+   * Track Shipment live status (Customer owner / Admin)
    */
   @UseGuards(JwtAuthGuard)
   @Get('orders/:orderId/track')
-  async trackShipment(@Param('orderId') orderId: string) {
-    return this.shippingService.trackShipment(orderId);
+  async trackShipment(
+    @Param('orderId') orderId: string,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    return this.shippingService.trackShipment(orderId, user);
   }
 
   /**

@@ -6,8 +6,10 @@ export interface SelectedAttribute {
 }
 
 export interface CartItem {
-  id: string; // unique combination of product id + selected attributes
+  id: string; // unique combination of product id + variant id / selected attributes
   product: Product;
+  variantId?: string;
+  variantName?: string;
   quantity: number;
   selectedAttributes: SelectedAttribute[];
 }

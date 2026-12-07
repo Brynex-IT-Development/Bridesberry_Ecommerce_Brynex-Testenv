@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AdminCategory } from "@/types/admin";
 import { uploadFile } from "@/services/media.service";
+import { slugify } from "@/lib/utils";
 import { MAIN_CATEGORIES } from "@/data/categories";
 
 interface CategoryFormProps {
@@ -85,7 +86,7 @@ export default function CategoryForm({ initialData, onSubmit, onCancel }: Catego
       if (matched) {
         setSlug(matched.slug);
       } else {
-        setSlug(val.toLowerCase().replace(/\s+/g, "-").replace(/[^\w\-]+/g, ""));
+        setSlug(slugify(val));
       }
     }
   };
@@ -94,7 +95,7 @@ export default function CategoryForm({ initialData, onSubmit, onCancel }: Catego
     const val = e.target.value;
     setName(val);
     // Auto slugify if not custom
-    setSlug(val.toLowerCase().replace(/\s+/g, "-").replace(/[^\w\-]+/g, ""));
+    setSlug(slugify(val));
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

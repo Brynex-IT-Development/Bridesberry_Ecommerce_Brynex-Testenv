@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import AdminSidebar from "@/components/admin/layout/AdminSidebar";
 import { AdminLayoutProvider } from "@/context/AdminLayoutContext";
 import { useAuth } from "@/context/AuthContext";
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 interface AdminLayoutProps {
@@ -14,9 +13,22 @@ interface AdminLayoutProps {
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const isLoginPage = pathname === "/admin/login";
+
+  // Prevent mouse wheel from inadvertently changing values when scrolling past number inputs
+  useEffect(() => {
+    const handleWheel = () => {
+      if (
+        document.activeElement instanceof HTMLInputElement &&
+        document.activeElement.type === "number"
+      ) {
+        document.activeElement.blur();
+      }
+    };
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    return () => window.removeEventListener("wheel", handleWheel);
+  }, []);
 
   if (isLoginPage) {
     return <>{children}</>;
@@ -38,20 +50,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   if (!isAuthenticated || !isAdmin) {
     return null;
   }
-
-  // Prevent mouse wheel from inadvertently changing values when scrolling past number inputs
-  useEffect(() => {
-    const handleWheel = () => {
-      if (
-        document.activeElement instanceof HTMLInputElement &&
-        document.activeElement.type === "number"
-      ) {
-        document.activeElement.blur();
-      }
-    };
-    window.addEventListener("wheel", handleWheel, { passive: true });
-    return () => window.removeEventListener("wheel", handleWheel);
-  }, []);
 
   return (
     <AdminLayoutProvider>

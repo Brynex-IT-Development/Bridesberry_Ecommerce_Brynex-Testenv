@@ -1,28 +1,47 @@
-import { Controller, Post, Get, Body, Param, Headers, BadRequestException, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Param,
+  Headers,
+  BadRequestException,
+  UseGuards,
+} from '@nestjs/common';
 import { PhonepeService } from './phonepe.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { RefundPaymentDto } from './dto/refund-payment.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserRole } from '../generated/prisma/client.js';
 
 @Controller('payments/phonepe')
 export class PhonepeController {
   constructor(private readonly phonepeService: PhonepeService) {}
 
   /**
-   * Health and diagnostic check for PhonePe configuration and gateway reachability
+   * Health and diagnostic check for PhonePe configuration and gateway reachability (Admin only)
    */
-  @Public()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Get('health')
   async checkHealth() {
     return this.phonepeService.getHealthStatus();
   }
 
   /**
-   * Generates a PhonePe payment redirect link for an order
+   * Generates a PhonePe payment redirect link for an order (Owner or Admin)
    */
+  @UseGuards(JwtAuthGuard)
   @Post('create')
-  async createPayment(@Body() dto: CreatePaymentDto) {
-    return this.phonepeService.createPayment(dto.orderId);
+  async createPayment(
+    @Body() dto: CreatePaymentDto,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    return this.phonepeService.createPayment(dto.orderId, user);
   }
 
   /**
@@ -74,8 +93,10 @@ export class PhonepeController {
   }
 
   /**
-   * Issues a refund for a completed order
+   * Issues a refund for a completed order (Admin only)
    */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('refund')
   async refundPayment(@Body() dto: RefundPaymentDto) {
     return this.phonepeService.processRefund(dto.orderId, dto.amount);

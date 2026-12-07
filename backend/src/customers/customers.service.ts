@@ -1,13 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserRole } from '../generated/prisma/client.js';
+import {
+  formatFullName,
+  getOnlineCutoffDate,
+} from '../common/utils/format.util';
 
 @Injectable()
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const fifteenMinsAgo = getOnlineCutoffDate();
     const now = new Date();
 
     const customers = await this.prisma.user.findMany({
@@ -113,7 +117,7 @@ export class CustomersService {
       0,
     );
 
-    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const fifteenMinsAgo = getOnlineCutoffDate();
     const latestSession = customer.sessions[0];
     const isOnline = latestSession
       ? latestSession.lastActiveAt >= fifteenMinsAgo
@@ -147,7 +151,7 @@ export class CustomersService {
 
   async getActiveSessions() {
     const now = new Date();
-    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const fifteenMinsAgo = getOnlineCutoffDate();
 
     const sessions = await this.prisma.refreshSession.findMany({
       where: {
@@ -179,7 +183,7 @@ export class CustomersService {
       user: {
         id: s.user.id,
         email: s.user.email,
-        name: `${s.user.firstName || ''} ${s.user.lastName || ''}`.trim() || s.user.email,
+        name: formatFullName(s.user.firstName, s.user.lastName, s.user.email),
         role: s.user.role,
         status: s.user.status,
         orderCount: s.user._count.orders,

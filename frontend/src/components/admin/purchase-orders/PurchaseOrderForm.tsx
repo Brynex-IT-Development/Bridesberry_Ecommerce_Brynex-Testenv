@@ -31,8 +31,8 @@ const WAREHOUSES = [
   }
 ];
 
-// Product catalog is loaded dynamically; this local const is only for type reference
-const PRODUCTS: { sku: string; name: string; description: string; costPrice: number }[] = [];
+// Product catalog is loaded dynamically
+type POProductOption = { sku: string; name: string; description: string; costPrice: number };
 
 // Tax Rates
 const TAX_RATES = [
@@ -105,9 +105,8 @@ export default function PurchaseOrderForm({ initialPOId }: PurchaseOrderFormProp
   const [fileInputVal, setFileInputVal] = useState("");
 
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
   // Dynamic products list loaded from backend
-  const [products, setProducts] = useState<typeof PRODUCTS>([]);
+  const [products, setProducts] = useState<POProductOption[]>([]);
 
   // 1. Initial configuration
   useEffect(() => {
@@ -388,7 +387,6 @@ export default function PurchaseOrderForm({ initialPOId }: PurchaseOrderFormProp
       return dateString;
     };
 
-    setIsSubmitting(true);
     try {
       const poPayload: Omit<PurchaseOrder, "id"> = {
         vendorId: selectedVendorId,
@@ -439,8 +437,6 @@ export default function PurchaseOrderForm({ initialPOId }: PurchaseOrderFormProp
     } catch (err: any) {
       console.error(err);
       setErrors((prev) => ({ ...prev, submit: err.message || "Failed to save purchase order." }));
-    } finally {
-      setIsSubmitting(false);
     }
   };
 

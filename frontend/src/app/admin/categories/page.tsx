@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
 import AdminStatCard from "@/components/admin/shared/AdminStatCard";
+import AdminToast from "@/components/admin/shared/AdminToast";
 import CategoryTable from "@/components/admin/categories/CategoryTable";
 import CategoryForm from "@/components/admin/categories/CategoryForm";
 import Image from "next/image";
@@ -15,6 +16,7 @@ import {
 } from "@/services/categories.service";
 import { getSystemSettings, saveSystemSetting } from "@/services/system-settings.service";
 import { AdminCategory } from "@/types/admin";
+import { resolveParentCategory, safeJsonParse } from "@/lib/utils";
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<AdminCategory[]>([]);
@@ -39,37 +41,18 @@ export default function AdminCategoriesPage() {
   useEffect(() => {
     getAdminCategories().then(setCategories);
     getSystemSettings().then((settings) => {
-      if (settings?.main_category_customizations) {
-        try {
-          const parsed = JSON.parse(settings.main_category_customizations);
-          if (parsed && typeof parsed === "object") {
-            setMainCatCustomDetails(parsed);
-          }
-        } catch (e) {
-          console.error("Failed to parse main_category_customizations:", e);
-        }
+      const parsed = safeJsonParse<
+        Record<string, { name: string; description: string; image: string }>
+      >(settings?.main_category_customizations, {});
+      if (Object.keys(parsed).length > 0) {
+        setMainCatCustomDetails(parsed);
       }
     });
   }, []);
 
   const breadcrumbs = [{ label: "Dashboard", href: "/admin/dashboard" }, { label: "Categories" }];
 
-  // Helper to get parent category of any subcategory
-  const getParentCategory = (cat: AdminCategory) => {
-    if (cat.parentCategory) return cat.parentCategory;
-    const sName = (cat.name || "").toLowerCase();
-    const sSlug = (cat.slug || "").toLowerCase();
-    if (sName.includes("clutch") || sSlug.includes("clutch") || sName.includes("potli") || sSlug.includes("bag")) {
-      return "Bridal Clutches";
-    }
-    if (sName.includes("footwear") || sSlug.includes("footwear") || sName.includes("footware") || sSlug.includes("footware") || sName.includes("heel") || sSlug.includes("heel")) {
-      return "Bridal Footwear";
-    }
-    return "Jewellery";
-  };
-
   // Calculations for stats
-  const totalMainCategories = 3; // Bridal Clutches, Bridal Footwear, Jewellery
   const totalSubCategories = categories.length;
   const activeSubCategories = categories.filter((c) => c.status === "Active").length;
   const totalProductsAssigned = categories.reduce((sum, c) => sum + c.productCount, 0);
@@ -84,7 +67,7 @@ export default function AdminCategoriesPage() {
         mainCatCustomDetails["jewellery"]?.description ||
         "Heirloom bridal earrings, necklaces, bangles, pendants, and rings.",
       image: mainCatCustomDetails["jewellery"]?.image || "/cat-earrings.jpg",
-      subCategories: categories.filter((c) => getParentCategory(c) === "Jewellery"),
+      subCategories: categories.filter((c) => resolveParentCategory(c) === "Jewellery"),
     },
     {
       id: "bridal-footwear",
@@ -94,7 +77,7 @@ export default function AdminCategoriesPage() {
         mainCatCustomDetails["bridal-footwear"]?.description ||
         "Orthopedic-cushioned heels, sandals, and celebratory wedding footwear.",
       image: mainCatCustomDetails["bridal-footwear"]?.image || "/cat-footwear.jpg",
-      subCategories: categories.filter((c) => getParentCategory(c) === "Bridal Footwear"),
+      subCategories: categories.filter((c) => resolveParentCategory(c) === "Bridal Footwear"),
     },
     {
       id: "bridal-clutches",
@@ -104,16 +87,12 @@ export default function AdminCategoriesPage() {
         mainCatCustomDetails["bridal-clutches"]?.description ||
         "Handcrafted bridal clutches, embroidered potlis, and royal evening bags.",
       image: mainCatCustomDetails["bridal-clutches"]?.image || "/discover-bag-model.jpg",
-      subCategories: categories.filter((c) => getParentCategory(c) === "Bridal Clutches"),
+      subCategories: categories.filter((c) => resolveParentCategory(c) === "Bridal Clutches"),
     },
   ];
 
-  const currentMainObj = selectedMainCategory
-    ? mainCategoriesSummary.find((m) => m.name === selectedMainCategory)
-    : null;
-
   const filteredCategories = categories.filter((cat) => {
-    if (selectedMainCategory && getParentCategory(cat) !== selectedMainCategory) {
+    if (selectedMainCategory && resolveParentCategory(cat) !== selectedMainCategory) {
       return false;
     }
     if (searchQuery) {
@@ -191,14 +170,7 @@ export default function AdminCategoriesPage() {
   return (
     <div className="flex flex-col min-h-screen bg-[#F8F8F8]">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-24 right-6 z-50 bg-[#1C1B19] text-white border border-[#C99213] rounded-lg shadow-xl px-5 py-3 text-xs font-semibold flex items-center space-x-2 animate-bounce">
-          <svg className="w-4 h-4 text-[#C99213]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AdminToast message={toastMessage} />
 
       {/* Header bar */}
       <AdminTopbar

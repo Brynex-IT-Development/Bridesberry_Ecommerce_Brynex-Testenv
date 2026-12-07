@@ -1,4 +1,4 @@
-import { AdminInventoryItem, InventoryDetails, StockTransaction } from "@/types/admin";
+import { AdminInventoryItem, StockTransaction } from "@/types/admin";
 import { apiFetch } from "@/services/api";
 
 // ----- Admin inventory levels -----
@@ -8,14 +8,6 @@ export async function getInventoryItems(): Promise<AdminInventoryItem[]> {
     return data ?? [];
   } catch {
     return [];
-  }
-}
-
-export async function getInventoryById(id: string): Promise<InventoryDetails | undefined> {
-  try {
-    return await apiFetch<InventoryDetails>(`/api/inventory/${id}`);
-  } catch {
-    return undefined;
   }
 }
 
@@ -55,7 +47,7 @@ export interface BackendStockTransaction {
   sku: string;
 }
 
-export function mapBackendStockTransaction(t: BackendStockTransaction): StockTransaction {
+function mapBackendStockTransaction(t: BackendStockTransaction): StockTransaction {
   let transactionType: StockTransaction["transactionType"] = "Manual Correction";
   if (t.type === "OPENING_STOCK") {
     transactionType = "Opening Stock";

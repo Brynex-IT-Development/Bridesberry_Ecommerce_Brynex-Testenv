@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import Link from "next/link";
 import {
-  Upload,
   X,
   Loader2,
   Sparkles,
@@ -15,24 +13,26 @@ import {
   Trash2,
   Image as ImageIcon,
 } from "lucide-react";
-import { AdminCategory, AdminProductFormData, AdminProductMedia, AdminProductVariant } from "@/types/admin";
+import { AdminCategory, AdminProductFormData, AdminProductMedia, AdminProductVariant, CUSTOM_MATERIAL_VALUE } from "@/types/admin";
 import { createProduct, updateProduct } from "@/services/products.service";
 import { getAdminCategories, createCategory } from "@/services/categories.service";
 import { uploadFile } from "@/services/media.service";
+import { resolveParentCategory, slugify } from "@/lib/utils";
+import AdminToast from "@/components/admin/shared/AdminToast";
+import ProductImageSlotGrid, { ProductImageSlot } from "@/components/admin/products/ProductImageSlotGrid";
+import ProductLivePreview from "@/components/admin/products/ProductLivePreview";
+
+const QuickCreateCategoryModal = dynamic(
+  () => import("@/components/admin/products/QuickCreateCategoryModal"),
+  { ssr: false },
+);
 
 interface VariantRow {
   optionName: string;
   values: string; // Comma separated
 }
 
-export interface VariantImageSlot {
-  role: "PRIMARY" | "HOVER" | "GALLERY_1" | "GALLERY_2";
-  label: string;
-  sublabel: string;
-  url?: string;
-  file?: File;
-  previewUrl?: string;
-}
+export type VariantImageSlot = ProductImageSlot;
 
 export const createDefaultVariantSlots = (): VariantImageSlot[] => [
   { role: "PRIMARY", label: "Upload Primary Image", sublabel: "JPG, PNG (Max 10 MB)" },
@@ -41,14 +41,7 @@ export const createDefaultVariantSlots = (): VariantImageSlot[] => [
   { role: "GALLERY_2", label: "Gallery", sublabel: "(Optional)" },
 ];
 
-interface ImageSlot {
-  role: "PRIMARY" | "HOVER" | "GALLERY_1" | "GALLERY_2";
-  label: string;
-  sublabel: string;
-  url?: string;
-  file?: File;
-  previewUrl?: string;
-}
+type ImageSlot = ProductImageSlot;
 
 interface NewProductFormProps {
   initialData?: AdminProductFormData;
@@ -83,9 +76,13 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
     ];
 
     if (initialData?.media && initialData.media.length > 0) {
-      const primary = initialData.media.find((m: AdminProductMedia) => m.isPrimary || m.imageRole === "PRIMARY");
-      const hover = initialData.media.find((m: AdminProductMedia) => m.imageRole === "HOVER");
-      const galleries = initialData.media.filter(
+      // Exclude color-variant images (altText starting with "Color:") so they never leak into base gallery slots
+      const baseMedia = initialData.media.filter(
+        (m: AdminProductMedia) => !(m.altText && m.altText.toLowerCase().trim().startsWith("color:"))
+      );
+      const primary = baseMedia.find((m: AdminProductMedia) => m.isPrimary || m.imageRole === "PRIMARY");
+      const hover = baseMedia.find((m: AdminProductMedia) => m.imageRole === "HOVER");
+      const galleries = baseMedia.filter(
         (m: AdminProductMedia) => m !== primary && m !== hover && (m.imageRole === "GALLERY" || !m.imageRole)
       );
 
@@ -232,25 +229,9 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
       : 0;
 
   // Filter subcategories matching the selected Main Category
-  const getCategoryParent = (c: AdminCategory) => {
-    if (c.parentCategory) return c.parentCategory;
-    const name = (c.name || "").toLowerCase();
-    const slug = (c.slug || "").toLowerCase();
-    if (name.includes("clutch") || slug.includes("clutch") || name.includes("potli") || slug.includes("potli") || name.includes("bag") || slug.includes("bag")) {
-      return "Bridal Clutches";
-    }
-    if (name.includes("footwear") || slug.includes("footwear") || name.includes("footware") || slug.includes("footware") || name.includes("heel") || slug.includes("heel") || name.includes("sandal") || slug.includes("sandal")) {
-      return "Bridal Footwear";
-    }
-    return "Jewellery";
-  };
-
   const filteredSubCategories = categories.filter((c) => {
-    return getCategoryParent(c) === mainCategory;
+    return resolveParentCategory(c) === mainCategory;
   });
-
-  // Selected Category Object
-  const selectedCatObj = categories.find((c) => c.id === categoryId);
 
   // Quick Create Category from within product form
   const handleQuickCreateCategory = async (e: React.FormEvent) => {
@@ -262,7 +243,7 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
     setIsCreatingCat(true);
     setCatModalError(null);
     try {
-      const cleanSlug = newCategoryName.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^\w-]+/g, "");
+      const cleanSlug = slugify(newCategoryName);
       const created = await createCategory({
         name: newCategoryName.trim(),
         slug: cleanSlug,
@@ -391,12 +372,7 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
 
   // Generate clean slug from name
   const generateSlug = (name: string) => {
-    const base = name
-      .toLowerCase()
-      .trim()
-      .replace(/\s+/g, "-")
-      .replace(/[^\w-]+/g, "")
-      .replace(/--+/g, "-");
+    const base = slugify(name);
     const rand = Math.random().toString(36).substring(2, 6);
     return `${base || "product"}-${rand}`;
   };
@@ -525,6 +501,10 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
       }[] = [];
 
       const baseSku = generateSku(productName);
+      const parsedStock = parseInt(stockQuantity, 10);
+      const stock = Number.isNaN(parsedStock)
+        ? (mode === "edit" ? (initialData?.initialStock ?? 0) : 10)
+        : Math.max(0, parsedStock);
 
       variantRows.forEach((row) => {
         const splitVals = row.values
@@ -538,41 +518,72 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
             (v: AdminProductVariant) => v.name.toLowerCase() === variantName.toLowerCase()
           );
 
+          const computedVariantStock =
+            existingVariant && mode === "edit"
+              ? existingVariant.stock
+              : stock === 0
+                ? 0
+                : Math.max(1, Math.floor(stock / (splitVals.length || 1)));
+
           variantsPayload.push({
             id: existingVariant?.id,
             name: variantName,
             sku: existingVariant?.sku || `${baseSku}-${row.optionName.substring(0, 2).toUpperCase()}-${vIdx + 1}`,
             sellingPrice: sellNum,
             isActive: true,
-            initialStock: Math.max(1, Math.floor((parseInt(stockQuantity, 10) || 10) / (splitVals.length || 1))),
+            initialStock: computedVariantStock,
           });
         });
       });
 
-      // 3. Assemble complete payload
+      // 3. Assemble complete payload (preserving existing edit-mode metadata fields)
       const slug = initialData?.slug || generateSlug(productName);
-      const stock = parseInt(stockQuantity, 10) || 10;
       const effectiveCategoryId = categoryId;
+      const trimmedShortDesc = shortDescription.trim();
+      const preservedDescription =
+        mode === "edit" &&
+        initialData?.description &&
+        initialData.description !== initialData.shortDescription
+          ? initialData.description
+          : trimmedShortDesc || undefined;
+
+      const resolvedMaterial =
+        initialData?.material === CUSTOM_MATERIAL_VALUE
+          ? initialData.customMaterial || undefined
+          : initialData?.material || undefined;
+      const parsedCostPrice =
+        initialData?.costPrice !== undefined && initialData.costPrice !== ""
+          ? parseFloat(initialData.costPrice)
+          : undefined;
 
       const payload = {
         name: productName.trim(),
         sku: sku.trim() || initialData?.sku || baseSku,
         slug,
-        shortDescription: shortDescription.trim() || undefined,
-        description: shortDescription.trim() || undefined,
+        shortDescription: trimmedShortDesc || undefined,
+        description: preservedDescription,
         sellingPrice: sellNum,
         mrp: mrpNum,
+        ...(parsedCostPrice !== undefined && !Number.isNaN(parsedCostPrice)
+          ? { costPrice: parsedCostPrice }
+          : {}),
         categoryId: effectiveCategoryId,
         status: status === "Active" ? "ACTIVE" : "DRAFT",
         featured: featuredProduct,
         newArrival: newArrival,
-        bestSeller: false,
+        bestSeller: initialData?.isBestSeller ?? false,
         showOnHomepage,
         occasion: initialData?.occasion || "Everyday",
         gender: initialData?.gender || "Unisex",
-        trackInventory: true,
+        ...(resolvedMaterial ? { material: resolvedMaterial } : {}),
+        ...(initialData?.collection ? { collection: initialData.collection } : {}),
+        ...(initialData?.packageLength != null ? { packageLength: initialData.packageLength } : {}),
+        ...(initialData?.packageWidth != null ? { packageWidth: initialData.packageWidth } : {}),
+        ...(initialData?.packageHeight != null ? { packageHeight: initialData.packageHeight } : {}),
+        ...(initialData?.packageWeight != null ? { packageWeight: initialData.packageWeight } : {}),
+        trackInventory: initialData?.trackInventory ?? true,
         initialStock: stock,
-        minStock: 2,
+        minStock: initialData?.minStock !== undefined ? initialData.minStock : 2,
         images: uploadedImages,
         variants: variantsPayload,
       };
@@ -611,10 +622,6 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
     imageSlots[0]?.url ||
     "/placeholder.png";
 
-  const allFilledThumbnails = imageSlots
-    .map((s) => s.previewUrl || s.url)
-    .filter(Boolean) as string[];
-
   // Collect all unique color variant names across all Color rows
   const allColorVariants = Array.from(
     new Set(
@@ -627,12 +634,11 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
   return (
     <div className="w-full pb-20">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-6 right-6 z-50 bg-[#1C1B19] text-white border border-[#C99213] rounded-lg shadow-2xl px-6 py-3.5 text-xs font-semibold flex items-center space-x-2.5 animate-bounce">
-          <Check className="w-4 h-4 text-[#C99213]" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AdminToast
+        message={toastMessage}
+        className="fixed top-6 right-6 z-50 bg-[#1C1B19] text-white border border-[#C99213] rounded-lg shadow-2xl px-6 py-3.5 text-xs font-semibold flex items-center space-x-2.5 animate-bounce"
+        icon={<Check className="w-4 h-4 text-[#C99213]" />}
+      />
 
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
@@ -752,7 +758,7 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
                         const nextMain = e.target.value;
                         setMainCategory(nextMain);
                         // Auto-select first matching subcategory
-                        const matching = categories.filter((c) => getCategoryParent(c) === nextMain);
+                        const matching = categories.filter((c) => resolveParentCategory(c) === nextMain);
                         setCategoryId(matching[0]?.id || "");
                       }}
                       className="w-full px-3.5 py-2.5 border border-neutral-250 rounded-lg text-xs text-neutral-800 bg-white focus:outline-none focus:border-[#C99213] focus:ring-1 focus:ring-[#C99213] transition-all appearance-none cursor-pointer pr-10 font-semibold"
@@ -877,76 +883,15 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
                 Product Images <span className="text-red-500">*</span>
               </label>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {imageSlots.map((slot, index) => {
-                  const displayImg = slot.previewUrl || slot.url;
-
-                  return (
-                    <div
-                      key={slot.role}
-                      onClick={() => fileInputRefs.current[index]?.click()}
-                      className={`relative aspect-[1/1.05] rounded-xl border flex flex-col items-center justify-center p-3 text-center cursor-pointer transition-all overflow-hidden ${displayImg
-                        ? "border-neutral-300 bg-neutral-50"
-                        : index === 0
-                          ? "border-dashed border-[#E3B341] bg-[#FFFBF0] hover:bg-[#FFF6DC]"
-                          : "border-dashed border-neutral-250 bg-neutral-50/60 hover:bg-neutral-100/60"
-                        }`}
-                    >
-                      <input
-                        type="file"
-                        ref={(el) => {
-                          fileInputRefs.current[index] = el;
-                        }}
-                        onChange={(e) => handleFileChange(index, e.target.files?.[0] || null)}
-                        accept="image/png, image/jpeg, image/webp"
-                        className="hidden"
-                      />
-
-                      {displayImg ? (
-                        <>
-                          <Image
-                            src={displayImg}
-                            alt={slot.label}
-                            fill
-                            sizes="140px"
-                            className="object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={(e) => handleRemoveImage(index, e)}
-                            className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-neutral-900/80 hover:bg-neutral-900 text-white flex items-center justify-center transition-colors shadow-sm"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                          <div className="absolute bottom-1.5 left-1.5 right-1.5 bg-black/60 backdrop-blur-2xs py-0.5 px-1.5 rounded text-[9px] text-white font-questrial text-center truncate pointer-events-none">
-                            {slot.label}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="space-y-1.5 pointer-events-none">
-                          <div
-                            className={`w-9 h-9 rounded-lg mx-auto flex items-center justify-center ${index === 0
-                              ? "bg-[#F7E7BD] text-[#8C6A16]"
-                              : "bg-neutral-200/70 text-neutral-500"
-                              }`}
-                          >
-                            <Upload className="w-4 h-4" />
-                          </div>
-                          <p
-                            className={`text-[11px] font-semibold leading-tight ${index === 0 ? "text-[#8C6A16]" : "text-neutral-700"
-                              }`}
-                          >
-                            {slot.label}
-                          </p>
-                          <p className="text-[9px] text-neutral-400 font-questrial">
-                            {slot.sublabel}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              <ProductImageSlotGrid
+                slots={imageSlots}
+                onFileSelect={handleFileChange}
+                onRemove={handleRemoveImage}
+                registerInputRef={(index, el) => {
+                  fileInputRefs.current[index] = el;
+                }}
+                onSlotClick={(index) => fileInputRefs.current[index]?.click()}
+              />
             </div>
           </div>
 
@@ -1125,80 +1070,20 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
                                     </div>
 
                                     {/* 4-Slot Grid (Identical to Product Images * grid) */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                      {slots.map((slot, slotIndex) => {
-                                        const displayImg = slot.previewUrl || slot.url;
-                                        const inputKey = `${key}-${slotIndex}`;
-
-                                        return (
-                                          <div
-                                            key={slot.role}
-                                            onClick={() => variantFileInputRefs.current[inputKey]?.click()}
-                                            className={`relative aspect-[1/1.05] rounded-xl border flex flex-col items-center justify-center p-3 text-center cursor-pointer transition-all overflow-hidden ${displayImg
-                                              ? "border-neutral-300 bg-neutral-50"
-                                              : slotIndex === 0
-                                                ? "border-dashed border-[#E3B341] bg-[#FFFBF0] hover:bg-[#FFF6DC]"
-                                                : "border-dashed border-neutral-250 bg-neutral-50/60 hover:bg-neutral-100/60"
-                                              }`}
-                                          >
-                                            <input
-                                              type="file"
-                                              ref={(el) => {
-                                                variantFileInputRefs.current[inputKey] = el;
-                                              }}
-                                              onChange={(e) =>
-                                                handleVariantSlotChange(color, slotIndex, e.target.files?.[0] || null)
-                                              }
-                                              accept="image/png, image/jpeg, image/webp"
-                                              className="hidden"
-                                            />
-
-                                            {displayImg ? (
-                                              <>
-                                                <Image
-                                                  src={displayImg}
-                                                  alt={`${color} - ${slot.label}`}
-                                                  fill
-                                                  sizes="140px"
-                                                  className="object-cover"
-                                                />
-                                                <button
-                                                  type="button"
-                                                  onClick={(e) => handleRemoveVariantSlot(color, slotIndex, e)}
-                                                  className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-neutral-900/80 hover:bg-neutral-900 text-white flex items-center justify-center transition-colors shadow-sm cursor-pointer"
-                                                  title={`Remove ${slot.label} for ${color}`}
-                                                >
-                                                  <X className="w-3.5 h-3.5" />
-                                                </button>
-                                                <div className="absolute bottom-1.5 left-1.5 right-1.5 bg-black/60 backdrop-blur-2xs py-0.5 px-1.5 rounded text-[9px] text-white font-questrial text-center truncate pointer-events-none">
-                                                  {slot.label}
-                                                </div>
-                                              </>
-                                            ) : (
-                                              <div className="space-y-1.5 pointer-events-none">
-                                                <div
-                                                  className={`w-9 h-9 rounded-lg mx-auto flex items-center justify-center ${slotIndex === 0
-                                                    ? "bg-[#F7E7BD] text-[#8C6A16]"
-                                                    : "bg-neutral-200/70 text-neutral-500"
-                                                    }`}
-                                                >
-                                                  <Upload className="w-4 h-4" />
-                                                </div>
-                                                <p
-                                                  className={`text-[11px] font-semibold leading-tight ${slotIndex === 0 ? "text-[#8C6A16]" : "text-neutral-700"
-                                                    }`}
-                                                >
-                                                  {slot.label}
-                                                </p>
-                                                <p className="text-[9px] text-neutral-400 font-questrial">
-                                                  {slot.sublabel}
-                                                </p>
-                                              </div>
-                                            )}
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
+                                    <ProductImageSlotGrid
+                                      slots={slots}
+                                      onFileSelect={(slotIndex, file) => handleVariantSlotChange(color, slotIndex, file)}
+                                      onRemove={(slotIndex, e) => handleRemoveVariantSlot(color, slotIndex, e)}
+                                      registerInputRef={(slotIndex, el) => {
+                                        variantFileInputRefs.current[`${key}-${slotIndex}`] = el;
+                                      }}
+                                      onSlotClick={(slotIndex) =>
+                                        variantFileInputRefs.current[`${key}-${slotIndex}`]?.click()
+                                      }
+                                      altPrefix={color}
+                                      removeButtonTitlePrefix={color}
+                                      removeButtonCursorPointer
+                                    />
                                   </div>
                                 );
                               })}
@@ -1281,250 +1166,33 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
         {/* ============================================================== */}
         {/* RIGHT COLUMN: LIVE CUSTOMER CATALOG PREVIEW                    */}
         {/* ============================================================== */}
-        <div className="lg:col-span-5 sticky top-6">
-          <div className="bg-white border border-neutral-200 rounded-2xl shadow-sm overflow-hidden">
-            {/* Header banner */}
-            <div className="bg-[#1C1B19] text-white text-[10px] font-bold uppercase tracking-widest py-2 px-4 text-center">
-              Live Customer Catalog Preview
-            </div>
-
-            <div className="p-5 sm:p-6 space-y-4">
-              {/* Main Photo Gallery */}
-              <div className="relative aspect-[1/1.05] w-full bg-[#FAF9F6] rounded-xl overflow-hidden border border-neutral-150">
-                {imageSlots[0].previewUrl || imageSlots[0].url ? (
-                  <Image
-                    src={primaryDisplayImage}
-                    alt={productName || "Product Preview"}
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 420px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-neutral-400 font-questrial space-y-2 p-6 text-center">
-                    <Upload className="w-8 h-8 text-neutral-300" />
-                    <span className="text-xs">Primary product image will appear here</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Thumbnails row */}
-              <div className="grid grid-cols-4 gap-2">
-                {[0, 1, 2, 3].map((i) => {
-                  const slot = previewSlots[i];
-                  const thumb = slot?.previewUrl || slot?.url;
-                  return (
-                    <div
-                      key={i}
-                      className="relative aspect-square rounded-lg bg-neutral-100 overflow-hidden border border-neutral-200/80"
-                    >
-                      {thumb ? (
-                        <Image src={thumb} alt={slot?.label || `Thumb ${i + 1}`} fill sizes="80px" className="object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[10px] text-neutral-300 font-questrial">
-                          {i === 0 ? "Main" : slot?.label || `Slot ${i + 1}`}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Product Title */}
-              <div className="pt-2">
-                <h3
-                  style={{ fontFamily: "'Raleway', sans-serif" }}
-                  className="text-lg sm:text-xl font-medium text-neutral-900 leading-snug"
-                >
-                  {productName || "Multi-Layered Necklace Stack for Women"}
-                </h3>
-              </div>
-
-              {/* Price & Discount Bar */}
-              <div className="flex items-baseline gap-2.5 pt-0.5">
-                <span
-                  style={{ fontFamily: "'Google Sans Flex', 'Google Sans', sans-serif" }}
-                  className="text-lg font-bold text-neutral-900"
-                >
-                  ₹ {(sellNum || 2399).toLocaleString("en-IN")}
-                </span>
-
-                {mrpNum > 0 && (
-                  <span className="text-xs text-neutral-400 line-through font-questrial">
-                    MRP : ₹ {mrpNum.toLocaleString("en-IN")}
-                  </span>
-                )}
-
-                {discountPercent > 0 && (
-                  <span className="text-xs font-bold text-rose-600 font-questrial">
-                    -{discountPercent}%
-                  </span>
-                )}
-              </div>
-
-              {/* Color Swatches Live Preview (interactive) */}
-              {allColorVariants.length > 0 && (
-                <div className="space-y-1.5 pt-1 border-t border-neutral-100">
-                  <div className="flex items-center justify-between text-[11px] font-questrial">
-                    <span className="text-neutral-500">
-                      Color: <strong className="text-neutral-900 font-medium">{activePreviewColor || allColorVariants[0]}</strong>
-                    </span>
-                    {activePreviewColor && (
-                      <button
-                        type="button"
-                        onClick={() => setActivePreviewColor(null)}
-                        className="text-[10px] text-[#C99213] hover:underline cursor-pointer"
-                      >
-                        Reset to Primary
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {allColorVariants.map((col) => {
-                      const key = col.toLowerCase();
-                      const slots = variantImages[key];
-                      const primarySlot = slots?.[0];
-                      const vImg = primarySlot?.previewUrl || primarySlot?.url;
-                      const isSelected = (activePreviewColor || allColorVariants[0]) === col;
-                      return (
-                        <button
-                          key={col}
-                          type="button"
-                          onClick={() => setActivePreviewColor(col)}
-                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-all cursor-pointer ${isSelected
-                            ? "border-[#C99213] bg-[#FFFBF0] text-[#8C6A16] font-medium shadow-2xs"
-                            : "border-neutral-250 bg-white text-neutral-700 hover:border-neutral-400"
-                            }`}
-                        >
-                          {vImg ? (
-                            <div className="relative w-4 h-4 rounded-sm overflow-hidden shrink-0">
-                              <Image src={vImg} alt={col} fill className="object-cover" />
-                            </div>
-                          ) : (
-                            <span className="w-2 h-2 rounded-full bg-neutral-300 shrink-0" />
-                          )}
-                          <span className="font-questrial text-[11px]">{col}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Action Buttons Mockup */}
-              <div className="grid grid-cols-2 gap-3 pt-2">
-                <button
-                  type="button"
-                  className="w-full py-3 border border-neutral-300 text-neutral-800 rounded-sm text-[11px] font-medium uppercase tracking-wider font-questrial flex items-center justify-center gap-1.5 bg-white pointer-events-none"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                  </svg>
-                  <span>Add to Cart</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="w-full py-3 bg-[#310C13] text-white rounded-sm text-[11px] font-medium uppercase tracking-wider font-questrial flex items-center justify-center pointer-events-none"
-                >
-                  Buy It Now
-                </button>
-              </div>
-
-              {/* Description Preview */}
-              <div className="pt-2 space-y-1">
-                <span className="text-[11px] font-semibold text-neutral-900 font-sans block">
-                  Description
-                </span>
-                <p className="text-xs text-neutral-500 font-questrial leading-relaxed">
-                  {shortDescription ||
-                    "Elevate your style with this elegant multi-layered necklace stack, designed to create a chic layered look effortlessly. Featuring delicate chains and a polished finish, it's the perfect accessory for both everyday wear and special occasions."}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ProductLivePreview
+          productName={productName}
+          shortDescription={shortDescription}
+          sellNum={sellNum}
+          mrpNum={mrpNum}
+          discountPercent={discountPercent}
+          imageSlots={imageSlots}
+          previewSlots={previewSlots}
+          primaryDisplayImage={primaryDisplayImage}
+          allColorVariants={allColorVariants}
+          variantImages={variantImages}
+          activePreviewColor={activePreviewColor}
+          onSelectPreviewColor={setActivePreviewColor}
+        />
       </div>
 
       {/* Quick Create Category Modal */}
       {showQuickCategoryModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs font-questrial"
-          onClick={() => setShowQuickCategoryModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl relative border border-neutral-200 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900 font-sans">
-                Create New Category
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowQuickCategoryModal(false)}
-                className="w-6 h-6 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-500 text-xs cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {catModalError && (
-              <p className="text-[11px] text-red-500 font-medium bg-red-50 p-2 rounded-lg border border-red-100">
-                {catModalError}
-              </p>
-            )}
-
-            <form onSubmit={handleQuickCreateCategory} className="space-y-3.5">
-              <div>
-                <label className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-                  Main Category
-                </label>
-                <div className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-lg text-xs font-semibold text-neutral-800">
-                  {mainCategory}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-                  Category Name *
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Chokers, Bangles, Anklets..."
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  autoFocus
-                  className="w-full px-3 py-2 border border-neutral-250 rounded-lg text-xs text-neutral-800 focus:outline-none focus:border-[#C99213] focus:ring-1 focus:ring-[#C99213] transition-all bg-white"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
-                <button
-                  type="button"
-                  onClick={() => setShowQuickCategoryModal(false)}
-                  disabled={isCreatingCat}
-                  className="px-4 py-2 border border-neutral-300 rounded-lg text-xs text-neutral-700 hover:bg-neutral-50 cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingCat}
-                  className="px-4 py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                >
-                  {isCreatingCat ? (
-                    <>
-                      <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Creating...</span>
-                    </>
-                  ) : (
-                    <span>Create & Select</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <QuickCreateCategoryModal
+          mainCategory={mainCategory}
+          newCategoryName={newCategoryName}
+          onNewCategoryNameChange={setNewCategoryName}
+          isCreatingCat={isCreatingCat}
+          catModalError={catModalError}
+          onClose={() => setShowQuickCategoryModal(false)}
+          onSubmit={handleQuickCreateCategory}
+        />
       )}
     </div>
   );

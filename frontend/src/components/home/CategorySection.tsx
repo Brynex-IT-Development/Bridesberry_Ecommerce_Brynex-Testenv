@@ -1,34 +1,12 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { getCategories } from '@/services/categories.service';
 import { getSystemSettings } from '@/services/system-settings.service';
 import CategoryCarousel from './CategoryCarousel';
 import ScrollReveal from '../shared/ScrollReveal';
 import { MAIN_CATEGORIES } from '@/data/categories';
+import { safeJsonParse } from '@/lib/utils';
 
-// ---------------------------------------------------------------------------
-// Types – matches what the backend /api/categories endpoint returns.
-// The public endpoint only returns isActive: true records, so no client-side
-// filtering is needed here.
-// ---------------------------------------------------------------------------
-interface BackendCategory {
-  id: string;
-  name: string;
-  slug: string;
-  image?: string | null;
-  isActive: boolean;
-  sortOrder: number;
-  productCount?: number;
-  // The Category type in @/types/category uses `count` but the backend
-  // field is `productCount`. The service maps them identically so we accept
-  // both shapes via optional spread fields.
-  count?: number;
-}
-
-// ---------------------------------------------------------------------------
-// Loading skeleton – exported so page.tsx can use it as a Suspense fallback
-// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // Loading skeleton – exported so page.tsx can use it as a Suspense fallback
 // ---------------------------------------------------------------------------
@@ -58,7 +36,7 @@ export function CategorySectionSkeleton() {
 }
 
 interface CategorySectionProps {
-  categories?: any[];
+  categories?: unknown[];
   settings?: Record<string, string>;
 }
 
@@ -66,26 +44,14 @@ interface CategorySectionProps {
 // Main async server component
 // ---------------------------------------------------------------------------
 export default async function CategorySection({
-  categories: propCategories,
   settings: propSettings,
 }: CategorySectionProps = {}) {
-  const [raw, settings] = await Promise.all([
-    propCategories ? Promise.resolve(propCategories) : getCategories(),
-    propSettings ? Promise.resolve(propSettings) : getSystemSettings(),
-  ]);
-
-  const backendCategories = (raw as unknown as BackendCategory[]) || [];
-  const categories = backendCategories.filter((c) => c.isActive !== false);
+  const settings = propSettings ?? (await getSystemSettings());
 
   // Parse any main category customizations saved via the admin categories panel
-  let customMainCats: Record<string, { name?: string; description?: string; image?: string }> = {};
-  if (settings?.main_category_customizations) {
-    try {
-      customMainCats = JSON.parse(settings.main_category_customizations);
-    } catch (e) {
-      console.error("Failed to parse main_category_customizations on homepage:", e);
-    }
-  }
+  const customMainCats = safeJsonParse<
+    Record<string, { name?: string; description?: string; image?: string }>
+  >(settings?.main_category_customizations, {});
 
   // Merge customizations into the 3 Main Categories
   const displayMainCategories = MAIN_CATEGORIES.map((cat) => {

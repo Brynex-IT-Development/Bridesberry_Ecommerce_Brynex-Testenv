@@ -50,6 +50,10 @@ export interface BackendProductResponse {
   taxCategory?: string;
   allowBackorder?: boolean;
   publishDate?: string;
+  packageLength?: number | null;
+  packageWidth?: number | null;
+  packageHeight?: number | null;
+  packageWeight?: number | null;
 }
 
 export interface Product {

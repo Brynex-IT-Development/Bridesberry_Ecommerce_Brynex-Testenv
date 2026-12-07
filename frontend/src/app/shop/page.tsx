@@ -43,7 +43,6 @@ function ShopContent() {
     availability: { inStock: 0, outOfStock: 0 },
   });
 
-  const minPriceBound = metadata.price?.min ?? 0;
   const maxPriceBound = metadata.price?.max ?? 250000;
 
   const [priceRange, setPriceRange] = useState<number[]>([0, 250000]);

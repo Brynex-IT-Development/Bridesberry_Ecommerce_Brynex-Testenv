@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { menuItems as initialMenuItems } from '../../data/menu';
-import { MAIN_CATEGORIES } from '@/data/categories';
 import { useCart } from '../../context/CartContext';
 import MegaMenu from './MegaMenu';
 import { MenuItem } from '../../types/menu';
@@ -18,16 +17,10 @@ export default function Header() {
   const { cartCount } = useCart();
   const { user, isAuthenticated, logout, isAdmin } = useAuth();
   const { isDrawerOpen, openDrawer } = useProfile();
-  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
   // Check if profile view or drawer is active for the underline indicator
   const isProfileActive = isDrawerOpen || pathname === '/account' || pathname === '/profile';
 
-  // Is this the home page?
-  const isHomePage = pathname === '/';
-
-  const [isScrolled, setIsScrolled] = useState(!isHomePage);
-  const [prevIsHomePage, setPrevIsHomePage] = useState(isHomePage);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<MenuItem | null>(null);
   const closeTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
@@ -177,31 +170,6 @@ export default function Header() {
     }
     fetchDynamicMenu();
   }, []);
-
-  if (isHomePage !== prevIsHomePage) {
-    setPrevIsHomePage(isHomePage);
-    setIsScrolled(!isHomePage);
-  }
-
-  useEffect(() => {
-    if (!isHomePage) return;
-
-    const handleScroll = () => {
-      if (window.scrollY > 50) {
-        setIsScrolled(true);
-      } else {
-        setIsScrolled(false);
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    // Run once on mount to handle initial scroll position
-    handleScroll();
-
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-    };
-  }, [isHomePage]);
 
   // Determine header classes based on route and scroll state
   const headerBgClass = 'bg-white border-b border-neutral-100';

@@ -50,11 +50,6 @@ export default function AdminProductsPage() {
     );
   });
 
-  const handleSearchChange = (value: string) => {
-    setSearchQuery(value);
-    loadProducts(activeTab, value);
-  };
-
   return (
     <div className="flex flex-col min-h-screen bg-[#F8F8F8] w-full min-w-0 max-w-full overflow-x-hidden">
       {/* Topbar */}

@@ -30,6 +30,17 @@ export interface CreateOrderDto {
   items: CreateOrderItemDto[];
 }
 
+const SAFE_CUSTOMER_SELECT = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -39,41 +50,135 @@ export class OrdersService {
     private readonly emailService: EmailService,
   ) {}
 
-  async create(customerId: string, dto: CreateOrderDto) {
+  async create(
+    customerId: string,
+    dto: CreateOrderDto,
+    options: { isAdmin?: boolean } = {},
+  ) {
     if (!dto.items || dto.items.length === 0) {
       throw new BadRequestException('Order must contain at least one item.');
     }
 
     const order = await this.prisma.$transaction(async (tx) => {
+      // Look up authoritative products & variants from DB (never trust client-submitted prices)
+      const productIds = Array.from(new Set(dto.items.map((i) => i.productId)));
+      const products = await tx.product.findMany({
+        where: { id: { in: productIds } },
+        include: { variants: true },
+      });
+      const productMap = new Map(products.map((p) => [p.id, p]));
+
+      const resolvedItems: {
+        productId: string;
+        variantId?: string;
+        name: string;
+        sku: string;
+        variantName?: string;
+        quantity: number;
+        price: number;
+      }[] = [];
+
+      let computedSubtotal = 0;
+
+      for (const item of dto.items) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+          throw new BadRequestException('Item quantity must be a positive integer.');
+        }
+
+        const product = productMap.get(item.productId);
+        if (!product) {
+          throw new BadRequestException(`Product ${item.productId} not found.`);
+        }
+
+        let matchedVariant: (typeof product.variants)[number] | undefined;
+        if (item.variantId) {
+          matchedVariant = product.variants.find((v) => v.id === item.variantId);
+          if (!matchedVariant) {
+            throw new BadRequestException(
+              `Variant ${item.variantId} does not belong to product ${product.name}.`,
+            );
+          }
+        }
+
+        const unitPrice =
+          matchedVariant?.sellingPrice != null
+            ? Number(matchedVariant.sellingPrice)
+            : Number(product.sellingPrice);
+
+        computedSubtotal += unitPrice * item.quantity;
+
+        resolvedItems.push({
+          productId: product.id,
+          variantId: matchedVariant?.id,
+          name: product.name,
+          sku: matchedVariant?.sku || product.sku,
+          variantName: matchedVariant?.name ?? item.variantName,
+          quantity: item.quantity,
+          price: unitPrice,
+        });
+      }
+
+      computedSubtotal = Number(computedSubtotal.toFixed(2));
+
+      // Compute authoritative shipping, tax, and discount
+      const shippingSettings = await tx.shippingSettings.findFirst();
+      const freeThreshold = Number(shippingSettings?.freeShippingThreshold ?? 2000);
+      const standardCharge = Number(shippingSettings?.standardShippingCharge ?? 100);
+      const requestedShipping = Math.max(0, Number(dto.shippingCharge ?? 0));
+
+      let computedShippingCharge: number;
+      let computedTaxTotal: number;
+      let computedDiscountAmount: number;
+
+      if (options.isAdmin) {
+        computedShippingCharge = requestedShipping;
+        computedTaxTotal = Math.max(0, Number(dto.taxTotal ?? 0));
+        computedDiscountAmount = Math.max(
+          0,
+          Math.min(Number(dto.discountAmount ?? 0), computedSubtotal),
+        );
+      } else {
+        computedShippingCharge =
+          computedSubtotal >= freeThreshold
+            ? requestedShipping
+            : Math.max(requestedShipping, standardCharge);
+        computedTaxTotal = 0; // Storefront prices are tax-inclusive
+        computedDiscountAmount = 0;
+      }
+
+      const computedTotal = Math.max(
+        0,
+        Number(
+          (
+            computedSubtotal +
+            computedTaxTotal +
+            computedShippingCharge -
+            computedDiscountAmount
+          ).toFixed(2),
+        ),
+      );
+
       // Generate a unique order number
       const orderCount = await tx.order.count();
       const orderNumber = `ORD-${Date.now()}-${String(orderCount + 1).padStart(4, '0')}`;
 
-      // Create order with snapshotted prices, set to PENDING_PAYMENT
+      // Create order with server-authoritative prices, set to PENDING_PAYMENT
       return tx.order.create({
         data: {
           orderNumber,
           customerId,
           status: 'PENDING_PAYMENT',
           paymentStatus: 'PENDING',
-          subtotal: dto.subtotal,
-          taxTotal: dto.taxTotal,
-          shippingCharge: dto.shippingCharge ?? 0,
-          discountAmount: dto.discountAmount ?? 0,
-          total: dto.total,
+          subtotal: computedSubtotal,
+          taxTotal: computedTaxTotal,
+          shippingCharge: computedShippingCharge,
+          discountAmount: computedDiscountAmount,
+          total: computedTotal,
           shippingAddress: dto.shippingAddress as Prisma.InputJsonValue,
           billingAddress: dto.billingAddress as Prisma.InputJsonValue,
           notes: dto.notes,
           items: {
-            create: dto.items.map((item) => ({
-              productId: item.productId,
-              variantId: item.variantId,
-              name: item.name,
-              sku: item.sku,
-              variantName: item.variantName,
-              quantity: item.quantity,
-              price: item.price,
-            })),
+            create: resolvedItems,
           },
         },
         include: {
@@ -140,7 +245,9 @@ export class OrdersService {
             },
           },
         },
-        customer: true,
+        customer: {
+          select: SAFE_CUSTOMER_SELECT,
+        },
       },
     });
 
@@ -159,7 +266,9 @@ export class OrdersService {
   async findAll() {
     return this.prisma.order.findMany({
       include: {
-        customer: true,
+        customer: {
+          select: SAFE_CUSTOMER_SELECT,
+        },
         items: {
           include: {
             product: {
@@ -233,22 +342,28 @@ export class OrdersService {
             );
           }
 
-          const beforeStock = inventory.currentStock;
-          const afterStock = beforeStock - item.quantity;
+          // Atomic conditional decrement to prevent overselling below 0
+          const updatedCount = await tx.inventory.updateMany({
+            where: {
+              id: inventory.id,
+              currentStock: { gte: item.quantity },
+            },
+            data: {
+              currentStock: { decrement: item.quantity },
+            },
+          });
 
-          if (afterStock < 0) {
+          if (updatedCount.count === 0) {
             throw new BadRequestException(
-              `Insufficient stock to confirm order. SKU ${item.sku} has only ${beforeStock} units available, but ${item.quantity} are requested.`,
+              `Insufficient stock to confirm order. SKU ${item.sku} has insufficient units available for requested quantity ${item.quantity}.`,
             );
           }
 
-          // Deduct stock
-          await tx.inventory.update({
+          const updatedInventory = await tx.inventory.findUnique({
             where: { id: inventory.id },
-            data: {
-              currentStock: afterStock,
-            },
           });
+          const afterStock = updatedInventory?.currentStock ?? 0;
+          const beforeStock = afterStock + item.quantity;
 
           if (afterStock < 5) {
             lowStockItems.push({
@@ -395,7 +510,30 @@ export class OrdersService {
         return currentOrder;
       }
 
-      // Deduct inventory
+      // Atomically claim the PAID transition first so concurrent callbacks cannot double-deduct stock
+      const claimed = await tx.order.updateMany({
+        where: {
+          id: orderId,
+          paymentStatus: { not: 'PAID' },
+        },
+        data: {
+          status: 'CONFIRMED',
+          paymentStatus: 'PAID',
+          paymentMethod: paymentDetails.paymentMethod,
+          paymentProvider: paymentDetails.paymentProvider,
+          phonepeTransactionId: paymentDetails.phonepeTransactionId,
+          merchantTransactionId: paymentDetails.merchantTransactionId,
+          paymentReference: paymentDetails.paymentReference,
+          paymentCompletedAt: paymentDetails.paymentCompletedAt,
+          paymentResponse: paymentDetails.paymentResponse,
+        },
+      });
+
+      if (claimed.count === 0) {
+        return currentOrder;
+      }
+
+      // Deduct inventory atomically
       for (const item of currentOrder.items) {
         const whereClause: Prisma.InventoryWhereInput = {};
         if (item.variantId) {
@@ -414,22 +552,27 @@ export class OrdersService {
           );
         }
 
-        const beforeStock = inventory.currentStock;
-        const afterStock = beforeStock - item.quantity;
+        const decremented = await tx.inventory.updateMany({
+          where: {
+            id: inventory.id,
+            currentStock: { gte: item.quantity },
+          },
+          data: {
+            currentStock: { decrement: item.quantity },
+          },
+        });
 
-        if (afterStock < 0) {
+        if (decremented.count === 0) {
           throw new BadRequestException(
-            `Insufficient stock to confirm order. SKU ${item.sku} has only ${beforeStock} units available, but ${item.quantity} are requested.`,
+            `Insufficient stock to confirm order. SKU ${item.sku} has insufficient units available for requested quantity ${item.quantity}.`,
           );
         }
 
-        // Deduct stock
-        await tx.inventory.update({
+        const updatedInventory = await tx.inventory.findUnique({
           where: { id: inventory.id },
-          data: {
-            currentStock: afterStock,
-          },
         });
+        const afterStock = updatedInventory?.currentStock ?? 0;
+        const beforeStock = afterStock + item.quantity;
 
         if (afterStock < 5) {
           lowStockItems.push({
@@ -456,20 +599,8 @@ export class OrdersService {
         });
       }
 
-      // Update order status to CONFIRMED and payment status to PAID
-      return tx.order.update({
+      return tx.order.findUniqueOrThrow({
         where: { id: orderId },
-        data: {
-          status: 'CONFIRMED',
-          paymentStatus: 'PAID',
-          paymentMethod: paymentDetails.paymentMethod,
-          paymentProvider: paymentDetails.paymentProvider,
-          phonepeTransactionId: paymentDetails.phonepeTransactionId,
-          merchantTransactionId: paymentDetails.merchantTransactionId,
-          paymentReference: paymentDetails.paymentReference,
-          paymentCompletedAt: paymentDetails.paymentCompletedAt,
-          paymentResponse: paymentDetails.paymentResponse,
-        },
         include: {
           items: true,
         },
@@ -511,12 +642,13 @@ export class OrdersService {
   }
 
   async markOrderAsFailed(orderId: string, paymentResponse: string) {
-    return this.prisma.order.update({
-      where: { id: orderId },
+    await this.prisma.order.updateMany({
+      where: { id: orderId, paymentStatus: { not: 'PAID' } },
       data: {
         paymentStatus: 'FAILED',
         paymentResponse,
       },
     });
+    return this.prisma.order.findUniqueOrThrow({ where: { id: orderId } });
   }
 }

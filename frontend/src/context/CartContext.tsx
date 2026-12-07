@@ -1,13 +1,71 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { CartItem, SelectedAttribute } from '../types/cart';
 import { Product } from '../types/product';
 
+interface ProductVariantRef {
+  id: string;
+  name?: string;
+  sku?: string;
+}
+
+export function resolveVariantForAttributes(
+  product: Product,
+  selectedAttributes: SelectedAttribute[],
+  explicitVariantId?: string,
+): ProductVariantRef | undefined {
+  const variants = (product.variants || []) as ProductVariantRef[];
+  if (variants.length === 0) return undefined;
+
+  if (explicitVariantId) {
+    const byId = variants.find((v) => v.id === explicitVariantId);
+    if (byId) return byId;
+  }
+
+  if (selectedAttributes.length > 0) {
+    for (const attr of selectedAttributes) {
+      const expected = `${attr.name}: ${attr.value}`.toLowerCase();
+      const valOnly = attr.value.toLowerCase();
+      const matched = variants.find((v) => {
+        const vName = (v.name || '').toLowerCase().trim();
+        return vName === expected || vName === valOnly;
+      });
+      if (matched) return matched;
+    }
+  }
+
+  return undefined;
+}
+
+export function buildCartItemId(
+  productId: string,
+  selectedAttributes: SelectedAttribute[],
+  variantId?: string,
+): string {
+  const attributesString = selectedAttributes
+    .map((attr) => `${attr.name}:${attr.value}`)
+    .sort()
+    .join('|');
+  return variantId
+    ? `${productId}::${variantId}::${attributesString}`
+    : `${productId}-${attributesString}`;
+}
+
 interface CartContextType {
   cartItems: CartItem[];
-  addToCart: (product: Product, quantity: number, selectedAttributes: SelectedAttribute[]) => void;
-  setCartItemQuantity: (product: Product, quantity: number, selectedAttributes?: SelectedAttribute[]) => void;
+  addToCart: (
+    product: Product,
+    quantity: number,
+    selectedAttributes: SelectedAttribute[],
+    variantId?: string,
+  ) => void;
+  setCartItemQuantity: (
+    product: Product,
+    quantity: number,
+    selectedAttributes?: SelectedAttribute[],
+    variantId?: string,
+  ) => void;
   removeFromCart: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -19,60 +77,79 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const hasHydratedRef = useRef(false);
 
-  // Load cart from local storage on mount
+  // Load cart from localStorage on mount without overwriting saved state first
   useEffect(() => {
-    const savedCart = localStorage.getItem('jewel_cart');
-    if (savedCart) {
-      try {
+    try {
+      const savedCart = localStorage.getItem('jewel_cart');
+      if (savedCart) {
         const parsedCart = JSON.parse(savedCart);
-        setTimeout(() => {
+        if (Array.isArray(parsedCart)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
           setCartItems(parsedCart);
-        }, 0);
-      } catch (e) {
-        console.error('Error loading cart:', e);
+        }
       }
+    } catch (e) {
+      console.error('Error loading cart:', e);
+    } finally {
+      hasHydratedRef.current = true;
     }
   }, []);
 
-  // Sync cart to local storage when it changes
+  // Sync cart to localStorage only after initial hydration has completed
   useEffect(() => {
-    localStorage.setItem('jewel_cart', JSON.stringify(cartItems));
+    if (!hasHydratedRef.current) return;
+    try {
+      localStorage.setItem('jewel_cart', JSON.stringify(cartItems));
+    } catch (e) {
+      console.error('Error saving cart:', e);
+    }
   }, [cartItems]);
 
   const addToCart = (
     product: Product,
     quantity: number,
-    selectedAttributes: SelectedAttribute[]
+    selectedAttributes: SelectedAttribute[],
+    explicitVariantId?: string,
   ) => {
-    setCartItems((prevItems) => {
-      // Create a unique key for the item based on ID and selected options
-      const attributesString = selectedAttributes
-        .map((attr) => `${attr.name}:${attr.value}`)
-        .sort()
-        .join('|');
-      const itemId = `${product.id}-${attributesString}`;
+    const resolvedVariant = resolveVariantForAttributes(
+      product,
+      selectedAttributes,
+      explicitVariantId,
+    );
+    const variantId = explicitVariantId || resolvedVariant?.id;
+    const itemId = buildCartItemId(product.id, selectedAttributes, variantId);
 
+    setCartItems((prevItems) => {
       const existingItemIndex = prevItems.findIndex((item) => item.id === itemId);
 
       if (existingItemIndex > -1) {
-        // Item with same options already exists, increase quantity
         const newItems = [...prevItems];
         const currentQty = newItems[existingItemIndex].quantity;
         const targetQty = currentQty + quantity;
-        
+
         if (targetQty > product.stock) {
-          alert(`Only ${product.stock} units of "${product.title}" are available in stock. Your cart quantity has been set to the maximum available.`);
-          newItems[existingItemIndex].quantity = product.stock;
+          alert(
+            `Only ${product.stock} units of "${product.title}" are available in stock. Your cart quantity has been set to the maximum available.`,
+          );
+          newItems[existingItemIndex] = {
+            ...newItems[existingItemIndex],
+            quantity: product.stock,
+          };
         } else {
-          newItems[existingItemIndex].quantity = targetQty;
+          newItems[existingItemIndex] = {
+            ...newItems[existingItemIndex],
+            quantity: targetQty,
+          };
         }
         return newItems;
       } else {
-        // Add new item, check stock
         let addedQty = quantity;
         if (quantity > product.stock) {
-          alert(`Only ${product.stock} units of "${product.title}" are available in stock. We have added the maximum available quantity to your cart.`);
+          alert(
+            `Only ${product.stock} units of "${product.title}" are available in stock. We have added the maximum available quantity to your cart.`,
+          );
           addedQty = product.stock;
         }
         if (addedQty <= 0) {
@@ -84,6 +161,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           {
             id: itemId,
             product,
+            variantId,
+            variantName: resolvedVariant?.name,
             quantity: addedQty,
             selectedAttributes,
           },
@@ -95,30 +174,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const setCartItemQuantity = (
     product: Product,
     quantity: number,
-    selectedAttributes: SelectedAttribute[] = []
+    selectedAttributes: SelectedAttribute[] = [],
+    explicitVariantId?: string,
   ) => {
+    const resolvedVariant = resolveVariantForAttributes(
+      product,
+      selectedAttributes,
+      explicitVariantId,
+    );
+    const variantId = explicitVariantId || resolvedVariant?.id;
+    const itemId = buildCartItemId(product.id, selectedAttributes, variantId);
+
     if (quantity <= 0) {
-      setCartItems((prevItems) => prevItems.filter((item) => item.product.id !== product.id));
+      setCartItems((prevItems) => prevItems.filter((item) => item.id !== itemId));
       return;
     }
 
     setCartItems((prevItems) => {
-      const attributesString = selectedAttributes
-        .map((attr) => `${attr.name}:${attr.value}`)
-        .sort()
-        .join('|');
-      const itemId = `${product.id}-${attributesString}`;
-
-      const existingItemIndex = prevItems.findIndex(
-        (item) => item.id === itemId || item.product.id === product.id
-      );
-
+      const existingItemIndex = prevItems.findIndex((item) => item.id === itemId);
       const targetQty = Math.min(quantity, product.stock);
 
       if (existingItemIndex > -1) {
         const newItems = [...prevItems];
         newItems[existingItemIndex] = {
           ...newItems[existingItemIndex],
+          variantId,
+          variantName: resolvedVariant?.name,
           quantity: targetQty,
         };
         return newItems;
@@ -128,6 +209,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           {
             id: itemId,
             product,
+            variantId,
+            variantName: resolvedVariant?.name,
             quantity: targetQty,
             selectedAttributes,
           },
@@ -149,13 +232,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       prevItems.map((item) => {
         if (item.id === itemId) {
           if (quantity > item.product.stock) {
-            alert(`Only ${item.product.stock} units of "${item.product.title}" are available in stock.`);
+            alert(
+              `Only ${item.product.stock} units of "${item.product.title}" are available in stock.`,
+            );
             return { ...item, quantity: item.product.stock };
           }
           return { ...item, quantity };
         }
         return item;
-      })
+      }),
     );
   };
 
@@ -167,7 +252,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const cartSubtotal = cartItems.reduce(
     (acc, item) => acc + item.product.price * item.quantity,
-    0
+    0,
   );
 
   return (

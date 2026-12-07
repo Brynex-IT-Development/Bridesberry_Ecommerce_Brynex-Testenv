@@ -6,7 +6,6 @@ import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
   Home,
-  MapPin,
   Calendar,
   ChevronDown,
   Edit3,

@@ -1,17 +1,27 @@
 "use client";
 
 import React, { use, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar";
+import AdminToast from "@/components/admin/shared/AdminToast";
 import OrderDetailsSummary from "@/components/admin/orders/OrderDetailsSummary";
 import OrderCustomerCard from "@/components/admin/orders/OrderCustomerCard";
 import OrderItemsTable from "@/components/admin/orders/OrderItemsTable";
 import OrderPaymentCard from "@/components/admin/orders/OrderPaymentCard";
-import OrderShippingCard from "@/components/admin/orders/OrderShippingCard";
 import OrderTimeline from "@/components/admin/orders/OrderTimeline";
 import { getOrderById, updateOrderStatus } from "@/services/orders.service";
 import { AdminOrderDetails, StatusType } from "@/types/admin";
+
+const OrderShippingCard = dynamic(
+  () => import("@/components/admin/orders/OrderShippingCard"),
+  {
+    loading: () => (
+      <div className="bg-white border border-neutral-200 rounded-2xl p-6 h-48 animate-pulse" />
+    ),
+  },
+);
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -72,14 +82,7 @@ export default function AdminOrderDetailsPage({ params }: PageProps) {
   return (
     <div className="flex flex-col min-h-screen bg-[#F8F8F8]">
       {/* Toast alert */}
-      {toastMessage && (
-        <div className="fixed top-24 right-6 z-50 bg-[#1C1B19] text-white border border-[#C99213] rounded-lg shadow-xl px-5 py-3 text-xs font-semibold flex items-center space-x-2 animate-bounce">
-          <svg className="w-4 h-4 text-[#C99213]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AdminToast message={toastMessage} />
 
       {/* Header bar */}
       <AdminTopbar

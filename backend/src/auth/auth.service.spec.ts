@@ -6,12 +6,10 @@ import { EmailService } from '../email/email.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import {
-  BadRequestException,
   ConflictException,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
-  OtpPurpose,
   UserRole,
   UserStatus,
 } from '../generated/prisma/client.js';

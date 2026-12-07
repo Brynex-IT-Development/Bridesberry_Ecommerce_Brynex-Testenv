@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { CartProvider } from "../../context/CartContext";
 import { AuthProvider, useAuth } from "../../context/AuthContext";
@@ -8,7 +9,8 @@ import { ProfileProvider } from "../../context/ProfileContext";
 import Header from "./Header";
 import Footer from "./Footer";
 import PageLoadingIndicator from "./PageLoadingIndicator";
-import ProfileDrawer from "./ProfileDrawer";
+
+const ProfileDrawer = dynamic(() => import("./ProfileDrawer"), { ssr: false });
 
 interface ClientLayoutWrapperProps {
   children: React.ReactNode;
