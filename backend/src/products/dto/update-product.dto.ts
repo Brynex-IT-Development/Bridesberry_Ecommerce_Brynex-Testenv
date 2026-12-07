@@ -111,6 +111,26 @@ export class UpdateProductDto {
   @IsString()
   collection?: string | null;
 
+  @IsString()
+  @IsOptional()
+  rootfinItemId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  packageLength?: number;
+
+  @IsNumber()
+  @IsOptional()
+  packageWidth?: number;
+
+  @IsNumber()
+  @IsOptional()
+  packageHeight?: number;
+
+  @IsNumber()
+  @IsOptional()
+  packageWeight?: number;
+
   @IsArray()
   @IsOptional()
   @ValidateNested({ each: true })

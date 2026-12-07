@@ -239,11 +239,11 @@ export default function AdminTopbar({
                 {/* Footer link to manage */}
                 <div className="border-t border-neutral-100 p-3.5 text-center bg-[#FAF9F6]">
                   <Link
-                    href="/admin/inventory"
+                    href="/admin/products"
                     onClick={() => setIsOpen(false)}
                     className="text-[10px] font-bold text-[#C99213] hover:text-[#a9831e] uppercase tracking-wider block"
                   >
-                    View All Inventory Levels
+                    View All Products
                   </Link>
                 </div>
               </div>

@@ -12,6 +12,7 @@ import OrderItemsTable from "@/components/admin/orders/OrderItemsTable";
 import OrderPaymentCard from "@/components/admin/orders/OrderPaymentCard";
 import OrderTimeline from "@/components/admin/orders/OrderTimeline";
 import { getOrderById, updateOrderStatus } from "@/services/orders.service";
+import { retryRootfinOrderSync } from "@/services/rootfin.service";
 import { AdminOrderDetails, StatusType } from "@/types/admin";
 
 const OrderShippingCard = dynamic(
@@ -33,6 +34,7 @@ export default function AdminOrderDetailsPage({ params }: PageProps) {
   const [order, setOrder] = useState<AdminOrderDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [retryingRootfin, setRetryingRootfin] = useState(false);
 
   React.useEffect(() => {
     getOrderById(id).then((res) => {
@@ -155,6 +157,27 @@ export default function AdminOrderDetailsPage({ params }: PageProps) {
               stockDeductionVariant={order.stockDeductionVariant}
               stockDeductionBeforeStock={order.stockDeductionBeforeStock}
               stockDeductionAfterStock={order.stockDeductionAfterStock}
+              rootfinBillId={order.rootfinBillId}
+              rootfinSyncStatus={order.rootfinSyncStatus}
+              rootfinSyncedAt={order.rootfinSyncedAt}
+              rootfinSyncError={order.rootfinSyncError}
+              retryingRootfinSync={retryingRootfin}
+              onRetryRootfinSync={async () => {
+                setRetryingRootfin(true);
+                try {
+                  const res = await retryRootfinOrderSync(order.id);
+                  const refreshed = await getOrderById(id);
+                  if (refreshed) setOrder(refreshed);
+                  setToastMessage(
+                    res.success
+                      ? `Synced to Rootfin ERP (Bill: ${res.billId || order.id})`
+                      : `Rootfin sync failed: ${res.error || "Unknown error"}`,
+                  );
+                  setTimeout(() => setToastMessage(null), 4000);
+                } finally {
+                  setRetryingRootfin(false);
+                }
+              }}
             />
           </div>
 

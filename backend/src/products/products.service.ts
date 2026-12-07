@@ -497,6 +497,16 @@ export class ProductsService {
           gender: dto.gender || 'Unisex',
           material: dto.material,
           collection: dto.collection,
+          packageLength: dto.packageLength,
+          packageWidth: dto.packageWidth,
+          packageHeight: dto.packageHeight,
+          packageWeight: dto.packageWeight,
+          ...(dto.rootfinItemId
+            ? {
+                rootfinItemId: dto.rootfinItemId,
+                lastRootfinSyncAt: new Date(),
+              }
+            : {}),
           categoryId: dto.categoryId,
           images: {
             create: (dto.images || []).map((img) => ({
@@ -744,6 +754,16 @@ export class ProductsService {
           gender: dto.gender,
           material: dto.material,
           collection: dto.collection,
+          ...(dto.packageLength !== undefined ? { packageLength: dto.packageLength } : {}),
+          ...(dto.packageWidth !== undefined ? { packageWidth: dto.packageWidth } : {}),
+          ...(dto.packageHeight !== undefined ? { packageHeight: dto.packageHeight } : {}),
+          ...(dto.packageWeight !== undefined ? { packageWeight: dto.packageWeight } : {}),
+          ...(dto.rootfinItemId !== undefined
+            ? {
+                rootfinItemId: dto.rootfinItemId,
+                lastRootfinSyncAt: new Date(),
+              }
+            : {}),
         },
       });
     });

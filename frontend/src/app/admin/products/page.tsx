@@ -183,9 +183,6 @@ export default function AdminProductsPage() {
                           <Link href={`/admin/products/${urlId}/edit`} className="text-[#C99213] hover:text-[#a9831e]">
                             Edit
                           </Link>
-                          <Link href={`/admin/inventory/${urlId}/adjust`} className="text-neutral-500 hover:text-neutral-950 font-bold">
-                            Adjust Stock
-                          </Link>
                           {product.publicationStatus === "Archived" ? (
                             <>
                               <button

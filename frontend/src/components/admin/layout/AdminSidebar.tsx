@@ -19,6 +19,8 @@ export default function AdminSidebar() {
     setExpandedMenus((prev) => ({ ...prev, [title]: !prev[title] }));
   };
 
+  const enableStandaloneErp = process.env.NEXT_PUBLIC_ENABLE_STANDALONE_ERP === "true";
+
   const navigationData: NavSection[] = [
     {
       sectionTitle: "OVERVIEW",
@@ -31,7 +33,9 @@ export default function AdminSidebar() {
       sectionTitle: "COMMERCE",
       items: [
         { title: "Orders", href: "/admin/orders", iconName: "orders" },
-        { title: "Purchase Orders", href: "/admin/purchase-orders", iconName: "purchases" },
+        ...(enableStandaloneErp
+          ? [{ title: "Purchase Orders", href: "/admin/purchase-orders", iconName: "purchases" }]
+          : []),
         { title: "Products", href: "/admin/products", iconName: "products" },
         { title: "Categories", href: "/admin/categories", iconName: "categories" },
       ],
@@ -40,16 +44,20 @@ export default function AdminSidebar() {
       sectionTitle: "MANAGEMENT",
       items: [
         { title: "Customers", href: "/admin/customers", iconName: "customers" },
-        { title: "Vendors", href: "/admin/vendors", iconName: "vendors" },
-        {
-          title: "Inventory",
-          href: "/admin/inventory",
-          iconName: "inventory",
-          subItems: [
-            { title: "Stock Overview", href: "/admin/inventory" },
-            { title: "Stock Transactions", href: "/admin/inventory/transactions" },
-          ],
-        },
+        ...(enableStandaloneErp
+          ? [
+              { title: "Vendors", href: "/admin/vendors", iconName: "vendors" },
+              {
+                title: "Inventory",
+                href: "/admin/inventory",
+                iconName: "inventory",
+                subItems: [
+                  { title: "Stock Overview", href: "/admin/inventory" },
+                  { title: "Stock Transactions", href: "/admin/inventory/transactions" },
+                ],
+              },
+            ]
+          : []),
       ],
     },
     {

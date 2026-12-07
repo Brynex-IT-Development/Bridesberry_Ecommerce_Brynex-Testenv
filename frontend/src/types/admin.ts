@@ -347,6 +347,10 @@ export interface AdminOrderDetails {
   stockDeductionVariant?: string;
   stockDeductionBeforeStock?: number;
   stockDeductionAfterStock?: number;
+  rootfinBillId?: string | null;
+  rootfinSyncStatus?: "NOT_REQUIRED" | "PENDING" | "SYNCED" | "FAILED";
+  rootfinSyncedAt?: string | null;
+  rootfinSyncError?: string | null;
   timeline: OrderTimelineEvent[];
   shipment?: any;
 }

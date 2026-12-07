@@ -19,6 +19,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { SystemSettingsModule } from './system-settings/system-settings.module';
 import { PhonepeModule } from './phonepe/phonepe.module';
 import { ShippingModule } from './shipping/shipping.module';
+import { RootfinModule } from './rootfin/rootfin.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 
@@ -44,6 +45,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
     SystemSettingsModule,
     PhonepeModule,
     ShippingModule,
+    RootfinModule,
   ],
 
   controllers: [AppController],

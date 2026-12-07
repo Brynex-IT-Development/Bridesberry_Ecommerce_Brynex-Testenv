@@ -11,6 +11,12 @@ interface OrderPaymentProps {
   stockDeductionVariant?: string;
   stockDeductionBeforeStock?: number;
   stockDeductionAfterStock?: number;
+  rootfinBillId?: string | null;
+  rootfinSyncStatus?: "NOT_REQUIRED" | "PENDING" | "SYNCED" | "FAILED";
+  rootfinSyncedAt?: string | null;
+  rootfinSyncError?: string | null;
+  onRetryRootfinSync?: () => void;
+  retryingRootfinSync?: boolean;
 }
 
 export default function OrderPaymentCard({
@@ -23,6 +29,12 @@ export default function OrderPaymentCard({
   stockDeductionVariant,
   stockDeductionBeforeStock,
   stockDeductionAfterStock,
+  rootfinBillId,
+  rootfinSyncStatus,
+  rootfinSyncedAt,
+  rootfinSyncError,
+  onRetryRootfinSync,
+  retryingRootfinSync = false,
 }: OrderPaymentProps) {
   return (
     <div className="space-y-6">
@@ -177,6 +189,59 @@ export default function OrderPaymentCard({
             <div className="flex justify-between">
               <span className="text-neutral-400 font-semibold">Deduction Time</span>
               <span className="font-semibold text-neutral-700">{stockDeductionTime}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Rootfin ERP Sync Card */}
+      <div className="bg-white border border-[#E5E5E5] rounded-[12px] p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-800 font-sans">
+            Rootfin ERP Bill Sync
+          </h2>
+          {rootfinSyncStatus !== "SYNCED" && onRetryRootfinSync && (
+            <button
+              type="button"
+              disabled={retryingRootfinSync}
+              onClick={onRetryRootfinSync}
+              className="px-2.5 py-1 bg-[#FFFBF0] hover:bg-[#FFF6DC] border border-[#E3B341] text-[#8C6A16] rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+            >
+              {retryingRootfinSync ? "Syncing..." : "Retry Sync"}
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2.5 text-xs">
+          <div className="flex justify-between">
+            <span className="text-neutral-400 font-semibold">Sync Status</span>
+            <span
+              className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                rootfinSyncStatus === "SYNCED"
+                  ? "bg-[#E8F5E9] text-[#2E7D32]"
+                  : rootfinSyncStatus === "FAILED"
+                    ? "bg-[#FFEBEE] text-[#C62828]"
+                    : "bg-[#FFF3E0] text-[#E65100]"
+              }`}
+            >
+              {rootfinSyncStatus || "PENDING"}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-neutral-400 font-semibold">Rootfin Bill ID</span>
+            <span className="font-mono text-neutral-800 font-semibold">
+              {rootfinBillId || "—"}
+            </span>
+          </div>
+          {rootfinSyncedAt && (
+            <div className="flex justify-between">
+              <span className="text-neutral-400 font-semibold">Synced At</span>
+              <span className="font-semibold text-neutral-700">{rootfinSyncedAt}</span>
+            </div>
+          )}
+          {rootfinSyncError && (
+            <div className="p-2 bg-rose-50 border border-rose-100 rounded text-[10px] text-rose-700 font-medium">
+              {rootfinSyncError}
             </div>
           )}
         </div>

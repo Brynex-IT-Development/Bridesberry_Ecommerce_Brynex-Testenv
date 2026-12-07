@@ -12,11 +12,13 @@ import {
   Plus,
   Trash2,
   Image as ImageIcon,
+  RefreshCw,
 } from "lucide-react";
 import { AdminCategory, AdminProductFormData, AdminProductMedia, AdminProductVariant, CUSTOM_MATERIAL_VALUE } from "@/types/admin";
 import { createProduct, updateProduct } from "@/services/products.service";
 import { getAdminCategories, createCategory } from "@/services/categories.service";
 import { uploadFile } from "@/services/media.service";
+import { lookupRootfinProductBySku, RootfinProductLookupResult } from "@/services/rootfin.service";
 import { resolveParentCategory, slugify } from "@/lib/utils";
 import AdminToast from "@/components/admin/shared/AdminToast";
 import ProductImageSlotGrid, { ProductImageSlot } from "@/components/admin/products/ProductImageSlotGrid";
@@ -186,6 +188,14 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Rootfin ERP SKU Lookup State
+  const [isFetchingRootfin, setIsFetchingRootfin] = useState(false);
+  const [rootfinFeedback, setRootfinFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [rootfinProductData, setRootfinProductData] = useState<RootfinProductLookupResult | null>(null);
+
   // Hidden file inputs
   const fileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -232,6 +242,54 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
   const filteredSubCategories = categories.filter((c) => {
     return resolveParentCategory(c) === mainCategory;
   });
+
+  // Fetch product details from Rootfin ERP by SKU / Barcode
+  const handleFetchFromRootfin = async (overrideSku?: string) => {
+    const querySku = (overrideSku ?? sku).trim();
+    if (!querySku) {
+      setRootfinFeedback({ type: "error", message: "Enter or scan a SKU first." });
+      return;
+    }
+
+    setIsFetchingRootfin(true);
+    setRootfinFeedback(null);
+
+    try {
+      const data = await lookupRootfinProductBySku(querySku);
+      setRootfinProductData(data);
+
+      if (data.sku) setSku(data.sku);
+      if (data.name) setProductName(data.name);
+      if (data.sellingPrice > 0) setSellingPrice(String(data.sellingPrice));
+      if (data.mrp > 0) setMrp(String(data.mrp));
+      setStockQuantity(String(data.stock ?? 0));
+      if (data.shortDescription) setShortDescription(data.shortDescription);
+
+      if (data.category && categories.length > 0) {
+        const lowerCat = data.category.toLowerCase();
+        const matchedCat = categories.find(
+          (c) =>
+            c.name.toLowerCase() === lowerCat ||
+            c.slug.toLowerCase() === lowerCat ||
+            c.name.toLowerCase().includes(lowerCat),
+        );
+        if (matchedCat) {
+          setMainCategory(resolveParentCategory(matchedCat));
+          setCategoryId(matchedCat.id);
+        }
+      }
+
+      setRootfinFeedback({
+        type: "success",
+        message: `Auto-filled from Rootfin (${data.stock} in stock).`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "SKU not found in Rootfin ERP.";
+      setRootfinFeedback({ type: "error", message: msg });
+    } finally {
+      setIsFetchingRootfin(false);
+    }
+  };
 
   // Quick Create Category from within product form
   const handleQuickCreateCategory = async (e: React.FormEvent) => {
@@ -548,13 +606,24 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
           : trimmedShortDesc || undefined;
 
       const resolvedMaterial =
-        initialData?.material === CUSTOM_MATERIAL_VALUE
+        rootfinProductData?.material ||
+        (initialData?.material === CUSTOM_MATERIAL_VALUE
           ? initialData.customMaterial || undefined
-          : initialData?.material || undefined;
+          : initialData?.material || undefined);
       const parsedCostPrice =
-        initialData?.costPrice !== undefined && initialData.costPrice !== ""
-          ? parseFloat(initialData.costPrice)
-          : undefined;
+        rootfinProductData?.costPrice != null
+          ? rootfinProductData.costPrice
+          : initialData?.costPrice !== undefined && initialData.costPrice !== ""
+            ? parseFloat(initialData.costPrice)
+            : undefined;
+      const resolvedPackageLength =
+        rootfinProductData?.packageLength ?? initialData?.packageLength;
+      const resolvedPackageWidth =
+        rootfinProductData?.packageWidth ?? initialData?.packageWidth;
+      const resolvedPackageHeight =
+        rootfinProductData?.packageHeight ?? initialData?.packageHeight;
+      const resolvedPackageWeight =
+        rootfinProductData?.packageWeight ?? initialData?.packageWeight;
 
       const payload = {
         name: productName.trim(),
@@ -577,10 +646,11 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
         gender: initialData?.gender || "Unisex",
         ...(resolvedMaterial ? { material: resolvedMaterial } : {}),
         ...(initialData?.collection ? { collection: initialData.collection } : {}),
-        ...(initialData?.packageLength != null ? { packageLength: initialData.packageLength } : {}),
-        ...(initialData?.packageWidth != null ? { packageWidth: initialData.packageWidth } : {}),
-        ...(initialData?.packageHeight != null ? { packageHeight: initialData.packageHeight } : {}),
-        ...(initialData?.packageWeight != null ? { packageWeight: initialData.packageWeight } : {}),
+        ...(rootfinProductData?.rootfinItemId ? { rootfinItemId: rootfinProductData.rootfinItemId } : {}),
+        ...(resolvedPackageLength != null ? { packageLength: resolvedPackageLength } : {}),
+        ...(resolvedPackageWidth != null ? { packageWidth: resolvedPackageWidth } : {}),
+        ...(resolvedPackageHeight != null ? { packageHeight: resolvedPackageHeight } : {}),
+        ...(resolvedPackageWeight != null ? { packageWeight: resolvedPackageWeight } : {}),
         trackInventory: initialData?.trackInventory ?? true,
         initialStock: stock,
         minStock: initialData?.minStock !== undefined ? initialData.minStock : 2,
@@ -734,15 +804,47 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
                   <label className="text-[11px] font-medium text-neutral-700 block mb-1.5 font-questrial">
                     SKU (Code / Barcode) <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative">
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="text"
                       placeholder="e.g. BB-NCK-001"
                       value={sku}
-                      onChange={(e) => setSku(e.target.value)}
-                      className="w-full px-3.5 py-2.5 border border-neutral-250 rounded-lg text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:border-[#C99213] focus:ring-1 focus:ring-[#C99213] transition-all bg-white font-mono uppercase font-semibold"
+                      onChange={(e) => {
+                        setSku(e.target.value);
+                        if (rootfinFeedback) setRootfinFeedback(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleFetchFromRootfin();
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 border border-neutral-250 rounded-lg text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:border-[#C99213] focus:ring-1 focus:ring-[#C99213] transition-all bg-white font-mono uppercase font-semibold"
                     />
+                    <button
+                      type="button"
+                      disabled={isFetchingRootfin || !sku.trim()}
+                      onClick={() => void handleFetchFromRootfin()}
+                      title="Fetch product details from Rootfin ERP"
+                      className="px-2.5 py-2.5 bg-[#FFFBF0] hover:bg-[#FFF6DC] border border-[#E3B341] text-[#8C6A16] rounded-lg text-[10px] font-semibold font-questrial transition-colors disabled:opacity-50 cursor-pointer shrink-0 flex items-center gap-1"
+                    >
+                      {isFetchingRootfin ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )}
+                      <span>Fetch</span>
+                    </button>
                   </div>
+                  {rootfinFeedback && (
+                    <p
+                      className={`mt-1 text-[10px] font-questrial ${
+                        rootfinFeedback.type === "success" ? "text-emerald-700" : "text-rose-600"
+                      }`}
+                    >
+                      {rootfinFeedback.message}
+                    </p>
+                  )}
                 </div>
               </div>
 

@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { StockTransactionType, Prisma } from '../generated/prisma/client.js';
 import { EmailService } from '../email/email.service';
+import { RootfinService } from '../rootfin/rootfin.service';
 
 export interface CreateOrderItemDto {
   productId: string;
@@ -48,6 +49,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailService: EmailService,
+    private readonly rootfinService?: RootfinService,
   ) {}
 
   async create(
@@ -465,6 +467,13 @@ export class OrdersService {
       }
     }
 
+    // Non-blocking async Rootfin ERP sync when an order is confirmed
+    if (isConfirming && this.rootfinService) {
+      void this.rootfinService.syncOrderToRootfin(updatedOrder.id).catch((err) => {
+        this.logger.error(`Rootfin sync error on order confirm ${updatedOrder.id}: ${err}`);
+      });
+    }
+
     return updatedOrder;
   }
 
@@ -636,6 +645,13 @@ export class OrdersService {
           console.error(`Failed to send low stock alert for SKU ${item.sku}:`, err);
         }
       }
+    }
+
+    // Non-blocking async Rootfin ERP sync (deducts stock + generates sales bill in Rootfin)
+    if (this.rootfinService) {
+      void this.rootfinService.syncOrderToRootfin(updatedOrder.id).catch((err) => {
+        this.logger.error(`Rootfin sync error on paid order ${updatedOrder.id}: ${err}`);
+      });
     }
 
     return updatedOrder;

@@ -135,6 +135,26 @@ export class CreateProductDto {
   @IsOptional()
   collection?: string;
 
+  @IsString()
+  @IsOptional()
+  rootfinItemId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  packageLength?: number;
+
+  @IsNumber()
+  @IsOptional()
+  packageWidth?: number;
+
+  @IsNumber()
+  @IsOptional()
+  packageHeight?: number;
+
+  @IsNumber()
+  @IsOptional()
+  packageWeight?: number;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateProductImageDto)

@@ -106,12 +106,6 @@ export default function AdminProductDetailsPage({ params }: PageProps) {
               {isArchived ? "Unarchive" : "Archive Product"}
             </button>
             <button
-              onClick={() => router.push(`/admin/inventory/${product.id}/adjust`)}
-              className="px-4 py-2 border border-[#C99213] rounded-full bg-white text-xs font-semibold text-[#C99213] hover:bg-neutral-50 transition-colors cursor-pointer"
-            >
-              Adjust Stock
-            </button>
-            <button
               onClick={() => router.push(`/admin/products/${product.id}/edit`)}
               className="px-5 py-2 bg-neutral-950 hover:bg-neutral-850 text-white rounded-full text-xs font-semibold tracking-wide transition-colors cursor-pointer"
             >
@@ -424,12 +418,9 @@ export default function AdminProductDetailsPage({ params }: PageProps) {
                 <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-800 font-sans">
                   Inventory Level
                 </h2>
-                <Link
-                  href={`/admin/inventory/${product.id}`}
-                  className="text-[10px] text-[#C99213] font-bold uppercase tracking-wider hover:underline"
-                >
-                  Manage Stock
-                </Link>
+                <span className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider">
+                  Synced with Rootfin
+                </span>
               </div>
 
               <div className="space-y-2 text-xs">

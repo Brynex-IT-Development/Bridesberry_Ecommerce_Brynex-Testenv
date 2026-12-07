@@ -166,6 +166,18 @@ function mapBackendOrderToAdminOrderDetails(order: any): AdminOrderDetails {
     },
     stockDeductionStatus: isDeducted ? "Completed" : "Pending",
     stockDeductedQty: totalDeductedQty,
+    rootfinBillId: order.rootfinBillId || null,
+    rootfinSyncStatus: order.rootfinSyncStatus || "PENDING",
+    rootfinSyncedAt: order.rootfinSyncedAt
+      ? new Date(order.rootfinSyncedAt).toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : null,
+    rootfinSyncError: order.rootfinSyncError || null,
     timeline,
     shipment: order.shipment || undefined,
   };

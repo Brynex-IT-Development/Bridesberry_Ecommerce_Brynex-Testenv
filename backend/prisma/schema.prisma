@@ -70,6 +70,8 @@ model Product {
   packageWidth      Float?
   packageHeight     Float?
   packageWeight     Float?
+  rootfinItemId     String?
+  lastRootfinSyncAt DateTime?
   categoryId        String?
   category          Category?          @relation(fields: [categoryId], references: [id])
   images            ProductImage[]
@@ -110,6 +112,7 @@ model ProductVariant {
   sku               String             @unique
   sellingPrice      Decimal?           @db.Decimal(12, 2)
   isActive          Boolean            @default(true)
+  rootfinItemId     String?
   productId         String
   product           Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
   inventory         Inventory?
@@ -393,6 +396,13 @@ model CustomerAddress {
   @@index([userId])
 }
 
+enum RootfinSyncStatus {
+  NOT_REQUIRED
+  PENDING
+  SYNCED
+  FAILED
+}
+
 model Order {
   id              String      @id @default(uuid())
   orderNumber     String      @unique
@@ -418,6 +428,11 @@ model Order {
   paymentReference      String?
   paymentCompletedAt    DateTime?
   paymentResponse       String?
+  rootfinBillId         String?
+  rootfinSyncStatus     RootfinSyncStatus @default(PENDING)
+  rootfinSyncedAt       DateTime?
+  rootfinSyncError      String?
+  rootfinSyncAttempts   Int               @default(0)
   shipment              Shipment?
 
   @@index([customerId])

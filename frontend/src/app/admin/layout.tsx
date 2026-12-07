@@ -1,11 +1,16 @@
 "use client";
 
-import React from "react";
-import { usePathname } from "next/navigation";
+import React, { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import AdminSidebar from "@/components/admin/layout/AdminSidebar";
 import { AdminLayoutProvider } from "@/context/AdminLayoutContext";
 import { useAuth } from "@/context/AuthContext";
-import { useEffect } from "react";
+
+const DEPRECATED_ERP_PREFIXES = [
+  "/admin/vendors",
+  "/admin/purchase-orders",
+  "/admin/inventory",
+];
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -13,8 +18,19 @@ interface AdminLayoutProps {
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const isLoginPage = pathname === "/admin/login";
+  const enableStandaloneErp = process.env.NEXT_PUBLIC_ENABLE_STANDALONE_ERP === "true";
+  const isDeprecatedErpRoute =
+    !enableStandaloneErp &&
+    Boolean(pathname && DEPRECATED_ERP_PREFIXES.some((prefix) => pathname.startsWith(prefix)));
+
+  useEffect(() => {
+    if (isDeprecatedErpRoute) {
+      router.replace("/admin/dashboard");
+    }
+  }, [isDeprecatedErpRoute, router]);
 
   // Prevent mouse wheel from inadvertently changing values when scrolling past number inputs
   useEffect(() => {
@@ -46,8 +62,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     );
   }
 
-  // Protect layout against unauthorized flashes before redirect executes
-  if (!isAuthenticated || !isAdmin) {
+  // Protect layout against unauthorized flashes or deprecated standalone ERP routes
+  if (!isAuthenticated || !isAdmin || isDeprecatedErpRoute) {
     return null;
   }
 
