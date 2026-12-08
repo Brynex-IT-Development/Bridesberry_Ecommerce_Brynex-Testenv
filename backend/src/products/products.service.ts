@@ -533,6 +533,7 @@ export class ProductsService {
               sku: variantDto.sku,
               sellingPrice: variantDto.sellingPrice ?? dto.sellingPrice,
               isActive: variantDto.isActive ?? true,
+              ...(variantDto.rootfinItemId ? { rootfinItemId: variantDto.rootfinItemId } : {}),
             },
           });
 
@@ -694,6 +695,9 @@ export class ProductsService {
                 sku: varDto.sku,
                 sellingPrice: varDto.sellingPrice,
                 isActive: varDto.isActive,
+                ...(varDto.rootfinItemId !== undefined
+                  ? { rootfinItemId: varDto.rootfinItemId }
+                  : {}),
               },
             });
             variantIdsToKeep.push(updatedVar.id);
@@ -706,6 +710,9 @@ export class ProductsService {
                 sku: varDto.sku,
                 sellingPrice: varDto.sellingPrice,
                 isActive: varDto.isActive,
+                ...(varDto.rootfinItemId !== undefined
+                  ? { rootfinItemId: varDto.rootfinItemId }
+                  : {}),
               },
             });
             // Setup inventory

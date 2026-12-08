@@ -190,14 +190,23 @@ export class RootfinService {
     }
 
     const single =
-      (record.product as RootfinProductRaw | undefined) ||
-      (record.item as RootfinProductRaw | undefined) ||
-      (record.data && !Array.isArray(record.data)
+      (record.data && !Array.isArray(record.data) && typeof record.data === 'object'
         ? (record.data as RootfinProductRaw)
         : undefined) ||
+      (record.product as RootfinProductRaw | undefined) ||
+      (record.item as RootfinProductRaw | undefined) ||
       (record as RootfinProductRaw);
 
-    if (single && (single.sku || single.itemCode || single.barcode || single.name || single.itemName)) {
+    if (
+      single &&
+      (single.sku ||
+        single.itemCode ||
+        single.barcode ||
+        single.name ||
+        single.itemName ||
+        single.isGroup ||
+        Array.isArray(single.variants))
+    ) {
       return single;
     }
 

@@ -1,5 +1,18 @@
 import { apiFetch } from "@/services/api";
 
+export interface RootfinProductVariant {
+  rootfinItemId: string | null;
+  sku: string;
+  name: string;
+  color: string | null;
+  size: string | null;
+  sellingPrice: number;
+  mrp: number;
+  costPrice: number | null;
+  stock: number;
+  isActive: boolean;
+}
+
 export interface RootfinProductLookupResult {
   rootfinItemId: string | null;
   sku: string;
@@ -18,6 +31,8 @@ export interface RootfinProductLookupResult {
   packageWidth: number | null;
   packageHeight: number | null;
   packageWeight: number | null;
+  isGroup: boolean;
+  variants: RootfinProductVariant[];
 }
 
 export interface RootfinOrderSyncResponse {

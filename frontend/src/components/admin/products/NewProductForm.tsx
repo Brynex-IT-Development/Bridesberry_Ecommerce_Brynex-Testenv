@@ -279,10 +279,55 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
         }
       }
 
-      setRootfinFeedback({
-        type: "success",
-        message: `Auto-filled from Rootfin (${data.stock} in stock).`,
-      });
+      if (data.isGroup && Array.isArray(data.variants) && data.variants.length > 0) {
+        const uniqueColors = Array.from(
+          new Set(
+            data.variants
+              .map((v) => v.color?.trim())
+              .filter((v): v is string => Boolean(v)),
+          ),
+        );
+        const uniqueSizes = Array.from(
+          new Set(
+            data.variants
+              .map((v) => v.size?.trim())
+              .filter((v): v is string => Boolean(v)),
+          ),
+        );
+
+        const nextRows: VariantRow[] = [];
+        if (uniqueColors.length > 0) {
+          nextRows.push({ optionName: "Color", values: uniqueColors.join(", ") });
+        }
+        if (uniqueSizes.length > 0) {
+          nextRows.push({ optionName: "Size", values: uniqueSizes.join(", ") });
+        }
+        if (nextRows.length === 0) {
+          const fallbackNames = Array.from(
+            new Set(
+              data.variants
+                .map((v) => (v.name || v.sku || "").trim())
+                .filter(Boolean),
+            ),
+          );
+          if (fallbackNames.length > 0) {
+            nextRows.push({ optionName: "Color", values: fallbackNames.join(", ") });
+          }
+        }
+        if (nextRows.length > 0) {
+          setVariantRows(nextRows);
+        }
+
+        setRootfinFeedback({
+          type: "success",
+          message: `Auto-filled group from Rootfin (${data.variants.length} variants, ${data.stock} total stock).`,
+        });
+      } else {
+        setRootfinFeedback({
+          type: "success",
+          message: `Auto-filled from Rootfin (${data.stock} in stock).`,
+        });
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "SKU not found in Rootfin ERP.";
       setRootfinFeedback({ type: "error", message: msg });
@@ -556,6 +601,7 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
         sellingPrice?: number;
         isActive: boolean;
         initialStock?: number;
+        rootfinItemId?: string;
       }[] = [];
 
       const baseSku = generateSku(productName);
@@ -564,35 +610,118 @@ export default function NewProductForm({ initialData, mode = "create" }: NewProd
         ? (mode === "edit" ? (initialData?.initialStock ?? 0) : 10)
         : Math.max(0, parsedStock);
 
-      variantRows.forEach((row) => {
-        const splitVals = row.values
-          .split(",")
-          .map((v) => v.trim())
-          .filter(Boolean);
+      const rootfinGroupVariants =
+        rootfinProductData?.isGroup && Array.isArray(rootfinProductData.variants)
+          ? rootfinProductData.variants
+          : [];
+      const hasCombinedRootfinVariants = rootfinGroupVariants.some(
+        (rv) => Boolean(rv.color?.trim()) && Boolean(rv.size?.trim()),
+      );
 
-        splitVals.forEach((val, vIdx) => {
-          const variantName = `${row.optionName}: ${val}`;
+      if (hasCombinedRootfinVariants) {
+        const activeColors = new Set(
+          variantRows
+            .filter((r) => r.optionName.toLowerCase() === "color" || r.optionName.toLowerCase() === "colour")
+            .flatMap((r) => r.values.split(",").map((v) => v.trim().toLowerCase()).filter(Boolean)),
+        );
+        const activeSizes = new Set(
+          variantRows
+            .filter((r) => r.optionName.toLowerCase().includes("size"))
+            .flatMap((r) => r.values.split(",").map((v) => v.trim().toLowerCase()).filter(Boolean)),
+        );
+
+        rootfinGroupVariants.forEach((rv, idx) => {
+          const c = rv.color?.trim();
+          const s = rv.size?.trim();
+          if (activeColors.size > 0 && c && !activeColors.has(c.toLowerCase())) return;
+          if (activeSizes.size > 0 && s && !activeSizes.has(s.toLowerCase())) return;
+
+          const variantName =
+            c && s
+              ? `Color: ${c} / Size: ${s}`
+              : c
+                ? `Color: ${c}`
+                : s
+                  ? `Size: ${s}`
+                  : rv.name || `Variant ${idx + 1}`;
           const existingVariant = initialData?.variants?.find(
-            (v: AdminProductVariant) => v.name.toLowerCase() === variantName.toLowerCase()
+            (v: AdminProductVariant) =>
+              (rv.sku && v.sku.toLowerCase() === rv.sku.toLowerCase()) ||
+              v.name.toLowerCase() === variantName.toLowerCase(),
           );
-
-          const computedVariantStock =
-            existingVariant && mode === "edit"
-              ? existingVariant.stock
-              : stock === 0
-                ? 0
-                : Math.max(1, Math.floor(stock / (splitVals.length || 1)));
 
           variantsPayload.push({
             id: existingVariant?.id,
             name: variantName,
-            sku: existingVariant?.sku || `${baseSku}-${row.optionName.substring(0, 2).toUpperCase()}-${vIdx + 1}`,
-            sellingPrice: sellNum,
-            isActive: true,
-            initialStock: computedVariantStock,
+            sku: rv.sku || existingVariant?.sku || `${baseSku}-V-${idx + 1}`,
+            sellingPrice: rv.sellingPrice > 0 ? rv.sellingPrice : sellNum,
+            isActive: rv.isActive,
+            initialStock: rv.stock,
+            ...(rv.rootfinItemId ? { rootfinItemId: rv.rootfinItemId } : {}),
           });
         });
-      });
+      } else {
+        variantRows.forEach((row) => {
+          const splitVals = row.values
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean);
+          const optLower = row.optionName.toLowerCase();
+
+          splitVals.forEach((val, vIdx) => {
+            const variantName = `${row.optionName}: ${val}`;
+            const valLower = val.toLowerCase();
+            const matchedRootfin = rootfinGroupVariants.find((rv) => {
+              if (optLower === "color" || optLower === "colour") {
+                return (
+                  rv.color?.trim().toLowerCase() === valLower ||
+                  rv.name?.trim().toLowerCase() === valLower
+                );
+              }
+              if (optLower.includes("size")) {
+                return (
+                  rv.size?.trim().toLowerCase() === valLower ||
+                  rv.name?.trim().toLowerCase() === valLower
+                );
+              }
+              return rv.name?.trim().toLowerCase() === valLower;
+            });
+
+            const existingVariant = initialData?.variants?.find(
+              (v: AdminProductVariant) =>
+                (matchedRootfin?.sku && v.sku.toLowerCase() === matchedRootfin.sku.toLowerCase()) ||
+                v.name.toLowerCase() === variantName.toLowerCase(),
+            );
+
+            const computedVariantStock =
+              matchedRootfin !== undefined
+                ? matchedRootfin.stock
+                : existingVariant && mode === "edit"
+                  ? existingVariant.stock
+                  : stock === 0
+                    ? 0
+                    : Math.max(1, Math.floor(stock / (splitVals.length || 1)));
+
+            variantsPayload.push({
+              id: existingVariant?.id,
+              name: variantName,
+              sku:
+                matchedRootfin?.sku ||
+                existingVariant?.sku ||
+                `${baseSku}-${row.optionName.substring(0, 2).toUpperCase()}-${vIdx + 1}`,
+              sellingPrice:
+                matchedRootfin && matchedRootfin.sellingPrice > 0
+                  ? matchedRootfin.sellingPrice
+                  : sellNum,
+              isActive: matchedRootfin ? matchedRootfin.isActive : true,
+              initialStock: computedVariantStock,
+              ...(matchedRootfin?.rootfinItemId
+                ? { rootfinItemId: matchedRootfin.rootfinItemId }
+                : {}),
+            });
+          });
+        });
+      }
 
       // 3. Assemble complete payload (preserving existing edit-mode metadata fields)
       const slug = initialData?.slug || generateSlug(productName);

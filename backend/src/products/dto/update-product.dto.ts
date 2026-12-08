@@ -34,6 +34,10 @@ export class UpdateProductVariantDto {
   @IsNumber()
   @IsOptional()
   initialStock?: number;
+
+  @IsString()
+  @IsOptional()
+  rootfinItemId?: string;
 }
 
 export class UpdateProductDto {

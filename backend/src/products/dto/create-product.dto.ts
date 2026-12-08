@@ -50,6 +50,10 @@ export class CreateProductVariantDto {
   @IsNumber()
   @IsOptional()
   initialStock?: number;
+
+  @IsString()
+  @IsOptional()
+  rootfinItemId?: string;
 }
 
 export class CreateProductDto {
